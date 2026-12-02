@@ -260,7 +260,7 @@ export function setupHelpAliases(api: PluginApi): void {
       { cmd: 'wk_all', desc: 'show all shortcuts, including unreachable ones' },
       { cmd: 'wk <shortcut>', desc: 'walk to a saved location with the client walker' },
       { cmd: 'wk <shortcut> !', desc: 'walk to a saved location with the client walker' },
-      { cmd: 'wk+ <key> [label]', desc: 'save or update a character and client shortcut' },
+      { cmd: 'wk+ <key> [label]', desc: 'save or update a Walker shortcut for the active character' },
 
       { section: 'POKONIUCHY' },
       { cmd: 'poko+ / poko-', desc: 'enable / disable automatic creature tracking' },

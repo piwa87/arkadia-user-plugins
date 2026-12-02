@@ -481,6 +481,45 @@ describe('client walker shortcuts', () => {
     cleanup();
   });
 
+  it('fits a compact shortcut and its actions on one line in a narrow output pane', () => {
+    vi.stubGlobal('document', {
+      getElementById: () => ({ clientWidth: 402, classList: { contains: () => false } }),
+    });
+    vi.stubGlobal('window', {
+      innerWidth: 1024,
+      getComputedStyle: () => ({ fontSize: '16px', paddingLeft: '8px', paddingRight: '8px' }),
+    });
+    const shortcuts = [
+      { key: 'home', id: 22759, label: 'Pokoik w Kle obok bramy miejskiej' },
+      { key: 'remote', id: 99999, label: 'Inna domena' },
+    ];
+    stubLocalStorage({ shortcuts: JSON.stringify(shortcuts) });
+    const mock = createMockApi({ room: { id: 1, area: 7 } });
+    mock.api.map.findPath = vi.fn((_from, to) => (to === 22759 ? [1, 10, 22759] : null));
+    mock.api.gmcp.get = vi.fn(() => ({ char: { info: { name: 'Jens' } } }));
+    const cleanup = setupWalker(mock.api);
+    const run = mock.commandHooks[0].callback;
+
+    expect(run('wk')).toBeNull();
+    expect(printedText(mock)).toEqual(['home 2 Pokoik w Kle… Prow. Idź 👁 🗑']);
+    const [[homeRow]] = vi.mocked(mock.api.output.print).mock.calls;
+    if (!(homeRow instanceof MockAnsiAwareBuffer)) throw new Error('Expected a clickable Walker row');
+    homeRow.klik('Prow.');
+    homeRow.klik('Idź');
+    expect(vi.mocked(mock.api.command.send).mock.calls.map(([command]) => command)).toEqual([
+      '/prowadz 22759',
+      '/idz 22759 2',
+    ]);
+
+    vi.mocked(mock.api.output.print).mockClear();
+    expect(run('wk_all')).toBeNull();
+    expect(printedText(mock)).toEqual([
+      'home 2 Pokoik w Kle… Prow. Idź 👁 🗑',
+      'remote - Inna domena Prow. Idź 👁 🗑',
+    ]);
+    cleanup();
+  });
+
   it('shows unreachable shortcuts in wk_all and lets them be deleted', () => {
     const shortcuts = [
       { key: 'home', id: 22759, label: 'Pokoik w Kle' },
@@ -554,6 +593,78 @@ describe('client walker shortcuts', () => {
     ]);
     expect(mock.api.command.send).toHaveBeenCalledWith('/dodaj_skrot 22759 "home" Pokoik w Kle');
     expect(printedText(mock)).toContain('[walker] zapisano skrot home: Pokoik w Kle (22759)');
+    cleanup();
+  });
+
+  it('migrates only the active character and keeps Walker edits in the client character store', () => {
+    const home = { key: 'home', id: 20, label: 'Dom' };
+    const market = { key: 'market', id: 30, label: 'Targ' };
+    const legacy = stubLocalStorage({
+      'p:walker:shortcuts:jens': JSON.stringify([home]),
+      'p:walker:shortcuts:gertruda': JSON.stringify([market]),
+      shortcuts: JSON.stringify([market]),
+    });
+    const mock = createMockApi({ room: { id: 1, area: 7 } });
+    const characterLists = new Map<string, unknown>();
+    let activeCharacter = 'Jens';
+    const store = {
+      get: vi.fn(() => characterLists.get(activeCharacter)),
+      set: vi.fn((_key: string, value: unknown) => characterLists.set(activeCharacter, value)),
+    };
+    const cleanup = setupWalker(Object.assign(mock.api, {
+      character: { getName: () => activeCharacter },
+      storage: { character: store },
+    }));
+    const run = mock.commandHooks[0].callback;
+
+    expect(store.set).not.toHaveBeenCalled();
+    expect(run('wk_all')).toBeNull();
+    expect(store.set).toHaveBeenLastCalledWith('walkerShortcuts', [home]);
+    expect(run('wk+ nr1 Lokacja')).toBeNull();
+    expect(characterLists.get('Jens')).toEqual([home, { key: 'nr1', id: 1, label: 'Lokacja' }]);
+    expect(legacy.values.get('shortcuts')).toBe(JSON.stringify([market]));
+    expect(mock.api.command.send).not.toHaveBeenCalled();
+
+    activeCharacter = 'Gertruda';
+    expect(run('wk_all')).toBeNull();
+    expect(characterLists.get('Gertruda')).toEqual([market]);
+    expect(legacy.values.get('p:walker:shortcuts:jens')).toBe(JSON.stringify([home]));
+    cleanup();
+  });
+
+  it('leaves a fresh device unseeded and uses shortcut changes received from the client store', () => {
+    stubLocalStorage({});
+    const mock = createMockApi({ room: { id: 1, area: 7 } });
+    let saved: unknown;
+    const store = {
+      get: vi.fn(() => saved),
+      set: vi.fn((_key: string, value: unknown) => { saved = value; }),
+    };
+    const cleanup = setupWalker(Object.assign(mock.api, {
+      character: { getName: () => 'Jens' },
+      storage: { character: store },
+    }));
+    const run = mock.commandHooks[0].callback;
+    const findRow = (text: string) => (vi.mocked(mock.api.output.print).mock.calls as unknown[][])
+      .map(([line]) => line)
+      .find((line): line is MockAnsiAwareBuffer => line instanceof MockAnsiAwareBuffer && line.text.includes(text));
+
+    expect(run('wk_all')).toBeNull();
+    expect(store.set).not.toHaveBeenCalled();
+    saved = [{ key: 'home', id: 20, label: 'Dom' }];
+    expect(run('wk_all')).toBeNull();
+    const oldRow = findRow('| home |')!;
+    expect(oldRow.text).toContain('Dom');
+
+    saved = [{ key: 'home', id: 30, label: 'Nowy dom' }];
+    oldRow.klik('🗑');
+    expect(store.set).not.toHaveBeenCalled();
+    expect(printedText(mock)).toContain('[walker] skrot sie zmienil; odswiezono liste');
+    const updatedRow = findRow('Nowy dom')!;
+    updatedRow.klik('🗑');
+    expect(store.set).toHaveBeenLastCalledWith('walkerShortcuts', []);
+    expect(run('wk_all')).toBeNull();
+    expect(store.set).toHaveBeenCalledTimes(1);
     cleanup();
   });
 });

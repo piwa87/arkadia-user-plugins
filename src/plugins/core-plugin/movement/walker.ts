@@ -2,7 +2,7 @@ import type { PluginApi } from '@arkadia/plugin-types';
 import { createRoomDistanceLookup } from '../../../lib/mapDistance';
 import { createMapPreviewController } from '../../../lib/mapPreview';
 import { notify, requestPermission } from '../../../lib/notifications';
-import { printOutputTable } from '../../../lib/outputTable';
+import { printOutputTable, type OutputTableColumn } from '../../../lib/outputTable';
 import { getCharName, onCharName } from '../../../lib/getCharName';
 import { renderFooterChip } from '../../../lib/footerChip';
 
@@ -153,9 +153,46 @@ interface LocationShortcut {
   label: string;
 }
 
+// Older clients and the installed plugin type package lack these APIs.
+type WalkerPluginApi = PluginApi & {
+  character?: { getName(): string | null };
+  storage?: {
+    character: {
+      get(key: string): unknown;
+      set(key: string, value: LocationShortcut[]): void;
+    };
+  };
+};
+
 const ACTIVE_SHORTCUTS_KEY = 'shortcuts';
+const WALKER_SHORTCUTS_KEY = 'walkerShortcuts';
 const SHORTCUTS_MIGRATION_KEY = 'p:walker:shortcuts:migrated';
 const WALKER_FEEDBACK_COLOR = '#3f7255';
+const COMPACT_SHORTCUT_WIDTH_PX = 560;
+
+function getCompactShortcutColumns(): number | null {
+  const output = globalThis.document?.getElementById('main_text_output_msg_wrapper');
+  const width = output?.clientWidth || globalThis.window?.innerWidth;
+  if (!width || width > COMPACT_SHORTCUT_WIDTH_PX) return null;
+
+  const style = output ? window.getComputedStyle(output) : undefined;
+  const fontSize = (style && parseFloat(style.fontSize)) || 16;
+  const padding = style ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) : 16;
+  // Allow a little extra width per character for the monospace font and action glyphs.
+  const columns = Math.floor((width - padding) / (fontSize * 0.65));
+  const timestampColumns = output?.classList.contains('output-show-timestamps') ? 11 : 0;
+  const typeColumns = output?.classList.contains('output-show-message-types') ? 13 : 0;
+  return Math.max(16, columns - timestampColumns - typeColumns);
+}
+
+function shortenShortcutText(value: string, width: number): string {
+  const characters = Array.from(value.replace(/\s+/g, ' ').trim());
+  if (characters.length <= width) return characters.join('');
+  const end = width - 1;
+  const wordEnd = characters.lastIndexOf(' ', end);
+  const cutoff = wordEnd > 0 && end - wordEnd <= 3 ? wordEnd : end;
+  return characters.slice(0, cutoff).join('') + '…';
+}
 
 function printWalkerLine(api: PluginApi, message: string, color: string): void {
   const line = new api.AnsiAwareBuffer();
@@ -169,6 +206,10 @@ function printWalkerFeedback(api: PluginApi, message: string): void {
 
 function characterShortcutsKey(character: string): string {
   return `p:walker:shortcuts:${character}`;
+}
+
+function getShortcutCharacter(api: WalkerPluginApi): string {
+  return api.character ? (api.character.getName() ?? '').toLowerCase() : getCharName(api);
 }
 
 const ALT_EXIT_AREAS = new Set(['ziemie czaszki', 'pustkowia - okolice', 'pustkowia chaosu']);
@@ -193,11 +234,14 @@ function isInAltExitArea(api: PluginApi): boolean {
 function parseShortcutList(raw: string | null): LocationShortcut[] | null {
   if (raw === null) return [];
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isLocationShortcut) : null;
+    return validateShortcutList(JSON.parse(raw));
   } catch {
     return null;
   }
+}
+
+function validateShortcutList(value: unknown): LocationShortcut[] | null {
+  return Array.isArray(value) ? value.filter(isLocationShortcut) : null;
 }
 
 function isLocationShortcut(entry: unknown): entry is LocationShortcut {
@@ -206,11 +250,15 @@ function isLocationShortcut(entry: unknown): entry is LocationShortcut {
   return typeof shortcut.key === 'string' && Number.isSafeInteger(shortcut.id) && typeof shortcut.label === 'string';
 }
 
-function getLocationShortcuts(api: PluginApi): LocationShortcut[] | null {
-  const character = getCharName(api);
+function getLocationShortcuts(api: WalkerPluginApi): LocationShortcut[] | null {
+  const character = getShortcutCharacter(api);
   if (!character) return null;
 
   try {
+    const store = api.storage?.character;
+    const stored = store?.get(WALKER_SHORTCUTS_KEY);
+    if (stored !== undefined) return validateShortcutList(stored);
+
     const characterKey = characterShortcutsKey(character);
     const saved = localStorage.getItem(characterKey);
     let shortcuts: LocationShortcut[] | null;
@@ -231,6 +279,12 @@ function getLocationShortcuts(api: PluginApi): LocationShortcut[] | null {
     }
 
     if (!shortcuts) return null;
+    if (store) {
+      // Leave an empty device unseeded so that it can receive the existing list.
+      if (shortcuts.length > 0) store.set(WALKER_SHORTCUTS_KEY, shortcuts);
+      return shortcuts;
+    }
+
     const serialised = JSON.stringify(shortcuts);
     localStorage.setItem(characterKey, serialised);
     localStorage.setItem(ACTIVE_SHORTCUTS_KEY, serialised);
@@ -240,7 +294,7 @@ function getLocationShortcuts(api: PluginApi): LocationShortcut[] | null {
   }
 }
 
-function getLocationShortcut(api: PluginApi, key: string): LocationShortcut | null {
+function getLocationShortcut(api: WalkerPluginApi, key: string): LocationShortcut | null {
   return (
     getLocationShortcuts(api)?.find(
       (shortcut) => shortcut.key.toLocaleLowerCase('pl-PL') === key.toLocaleLowerCase('pl-PL'),
@@ -248,11 +302,16 @@ function getLocationShortcut(api: PluginApi, key: string): LocationShortcut | nu
   );
 }
 
-function saveLocationShortcuts(api: PluginApi, shortcuts: LocationShortcut[], syncClient = true): boolean {
-  const character = getCharName(api);
+function saveLocationShortcuts(api: WalkerPluginApi, shortcuts: LocationShortcut[], syncClient = true): boolean {
+  const character = getShortcutCharacter(api);
   if (!character) return false;
 
   try {
+    if (api.storage?.character) {
+      api.storage.character.set(WALKER_SHORTCUTS_KEY, shortcuts);
+      return true;
+    }
+
     const serialised = JSON.stringify(shortcuts);
     localStorage.setItem(characterShortcutsKey(character), serialised);
     if (syncClient) localStorage.setItem(ACTIVE_SHORTCUTS_KEY, serialised);
@@ -262,7 +321,7 @@ function saveLocationShortcuts(api: PluginApi, shortcuts: LocationShortcut[], sy
   }
 }
 
-function saveCurrentLocationShortcut(api: PluginApi, key: string, customLabel?: string): void {
+function saveCurrentLocationShortcut(api: WalkerPluginApi, key: string, customLabel?: string): void {
   const current = api.map.getRoom();
   if (!current) {
     printWalkerFeedback(api, '[walker] brak aktualnej lokacji na mapie');
@@ -290,28 +349,33 @@ function saveCurrentLocationShortcut(api: PluginApi, key: string, customLabel?: 
 
   if (saveLocationShortcuts(api, shortcuts, false)) {
     const action = existingIndex === -1 ? 'zapisano' : 'zaktualizowano';
-    const clientName = key.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    void api.command.send(`/dodaj_skrot ${current.id} "${clientName}" ${label}`);
-    saveLocationShortcuts(api, shortcuts);
+    if (!api.storage?.character) {
+      const clientName = key.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      void api.command.send(`/dodaj_skrot ${current.id} "${clientName}" ${label}`);
+      saveLocationShortcuts(api, shortcuts);
+    }
     printWalkerFeedback(api, `[walker] ${action} skrot ${key}: ${label} (${current.id})`);
   } else {
-    printWalkerFeedback(api, '[walker] nie udalo sie zapisac localStorage.shortcuts');
+    printWalkerFeedback(api, '[walker] nie udalo sie zapisac skrotow');
   }
 }
 
-function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPendingRoute: () => boolean } {
+function setupZcAndShortcutWalker(api: WalkerPluginApi): { cleanup: () => void; hasPendingRoute: () => boolean } {
   const mapPreview = createMapPreviewController(api, {
     durationMs: 2_000,
     missingRoomMessage: '[walker] mapa nie zna biezacej lokacji',
   });
 
-  const cleanupShortcutMigration = onCharName(api, () => {
-    getLocationShortcuts(api);
-  });
-  const syncClientShortcuts = () => {
-    getLocationShortcuts(api);
-  };
-  api.events.on('gmcp.char.info', syncClientShortcuts);
+  let cleanupLegacyShortcuts = () => {};
+  if (!api.storage?.character) {
+    const syncLegacyClientShortcuts = () => { getLocationShortcuts(api); };
+    const cleanupInitialCharacter = onCharName(api, syncLegacyClientShortcuts);
+    api.events.on('gmcp.char.info', syncLegacyClientShortcuts);
+    cleanupLegacyShortcuts = () => {
+      cleanupInitialCharacter();
+      api.events.off('gmcp.char.info', syncLegacyClientShortcuts);
+    };
+  }
 
   // Alternative-exit walking is only useful in ZC/Pustkowia. Use the explicit
   // setter commands so our local state cannot accidentally toggle the client
@@ -445,10 +509,22 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
 
   const previewShortcut = (shortcut: LocationShortcut) => mapPreview.preview(shortcut.id);
 
-  const removeShortcut = (shortcut: LocationShortcut, showAll: boolean) => {
+  const removeShortcut = (shortcut: LocationShortcut, showAll: boolean, character: string) => {
+    if (getShortcutCharacter(api) !== character) {
+      printWalkerFeedback(api, '[walker] postac sie zmienila; otworz ponownie liste skrotow');
+      return;
+    }
+
     const shortcuts = getLocationShortcuts(api);
     if (!shortcuts) {
       printWalkerFeedback(api, '[walker] brak nazwy postaci albo nie udalo sie odczytac skrotow');
+      return;
+    }
+
+    const current = shortcuts.find((saved) => saved.key === shortcut.key);
+    if (!current || current.id !== shortcut.id || current.label !== shortcut.label) {
+      printWalkerFeedback(api, '[walker] skrot sie zmienil; odswiezono liste');
+      printShortcuts(showAll);
       return;
     }
 
@@ -456,7 +532,7 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
       (saved) => saved.key.toLocaleLowerCase('pl-PL') !== shortcut.key.toLocaleLowerCase('pl-PL'),
     );
     if (!saveLocationShortcuts(api, remaining)) {
-      printWalkerFeedback(api, '[walker] nie udalo sie zapisac localStorage.shortcuts');
+      printWalkerFeedback(api, '[walker] nie udalo sie zapisac skrotow');
       return;
     }
 
@@ -465,6 +541,7 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
   };
 
   const printShortcuts = (showAll = false) => {
+    const character = getShortcutCharacter(api);
     const shortcuts = getLocationShortcuts(api);
     if (!shortcuts) {
       printWalkerFeedback(api, '[walker] brak nazwy postaci albo nie udalo sie odczytac skrotow');
@@ -489,7 +566,7 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
           ? {
               shortcut,
               savedIndex,
-              distanceLabel: distance === null ? '-' : `${distance} lok.`,
+              distance,
             }
           : null;
       })
@@ -505,8 +582,9 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
       return;
     }
 
-    const leadLabel = '[ prowadz ]';
-    const walkLabel = '[ idz ]';
+    const compactColumns = getCompactShortcutColumns();
+    const leadLabel = compactColumns === null ? '[ prowadz ]' : 'Prow.';
+    const walkLabel = compactColumns === null ? '[ idz ]' : 'Idź';
     const previewLabel = '👁';
     const deleteLabel = '🗑';
     const borderColor = api.colors.fromHex('#777777');
@@ -517,6 +595,84 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
     const previewColor = api.colors.fromHex('#607d9b');
     const deleteColor = api.colors.fromHex('#8f4a4a');
 
+    const actions: OutputTableColumn<(typeof rows)[number]>[] = [
+      {
+        cell: ({ shortcut }) => ({
+          text: leadLabel,
+          state: {
+            ...leadColor,
+            underline: true,
+            hyperlink: {
+              title: `/prowadz ${shortcut.id}`,
+              onClick: () => { void api.command.send(`/prowadz ${shortcut.id}`); },
+            },
+          },
+        }),
+      },
+      {
+        cell: ({ shortcut }) => ({
+          text: walkLabel,
+          state: {
+            ...walkColor,
+            underline: true,
+            hyperlink: {
+              title: `wk ${shortcut.key}`,
+              onClick: () => walkToShortcut(shortcut),
+            },
+          },
+        }),
+      },
+      {
+        cell: ({ shortcut }) => ({
+          text: previewLabel,
+          state: {
+            ...previewColor,
+            hyperlink: {
+              title: `Podglad przez 2 sekundy: ${shortcut.label} (${shortcut.id})`,
+              onClick: () => previewShortcut(shortcut),
+            },
+          },
+        }),
+      },
+      {
+        cell: ({ shortcut }) => ({
+          text: deleteLabel,
+          state: {
+            ...deleteColor,
+            hyperlink: {
+              title: `Usun: ${shortcut.key} (${shortcut.id})`,
+              onClick: () => removeShortcut(shortcut, showAll, character),
+            },
+          },
+        }),
+      },
+    ];
+
+    if (compactColumns !== null) {
+      for (const row of rows) {
+        const { shortcut, distance } = row;
+        const distanceText = distance === null ? '-' : String(distance);
+        const actionCells = actions.map((column) => column.cell(row));
+        const actionWidth = actionCells.reduce((width, cell) => width + cell.text.length + 1, 0);
+        const textWidth = compactColumns - distanceText.length - actionWidth - 2;
+        const keyWidth = Math.max(1, textWidth - Math.min(6, Math.floor(textWidth / 2)));
+        const key = shortenShortcutText(shortcut.key, keyWidth);
+        const label = shortenShortcutText(
+          shortcut.label,
+          Math.max(1, Math.min(18, textWidth - Array.from(key).length)),
+        );
+        const line = new api.AnsiAwareBuffer();
+        line.append(key, shortcutColor);
+        line.append(` ${distanceText} ${label}`, rowColor);
+        for (const action of actionCells) {
+          line.append(' ', rowColor);
+          line.append(action.text, action.state);
+        }
+        api.output.print(line);
+      }
+      return;
+    }
+
     printOutputTable({
       api,
       rows,
@@ -525,58 +681,9 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
       columns: [
         { cell: ({ shortcut }) => ({ text: shortcut.key, state: shortcutColor }) },
         { cell: ({ shortcut }) => ({ text: String(shortcut.id) }) },
-        { align: 'right', cell: ({ distanceLabel }) => ({ text: distanceLabel }) },
+        { align: 'right', cell: ({ distance }) => ({ text: distance === null ? '-' : `${distance} lok.` }) },
         { cell: ({ shortcut }) => ({ text: shortcut.label }) },
-        {
-          cell: ({ shortcut }) => ({
-            text: leadLabel,
-            state: {
-              ...leadColor,
-              underline: true,
-              hyperlink: {
-                title: `/prowadz ${shortcut.id}`,
-                onClick: () => { void api.command.send(`/prowadz ${shortcut.id}`); },
-              },
-            },
-          }),
-        },
-        {
-          cell: ({ shortcut }) => ({
-            text: walkLabel,
-            state: {
-              ...walkColor,
-              underline: true,
-              hyperlink: {
-                title: `wk ${shortcut.key}`,
-                onClick: () => walkToShortcut(shortcut),
-              },
-            },
-          }),
-        },
-        {
-          cell: ({ shortcut }) => ({
-            text: previewLabel,
-            state: {
-              ...previewColor,
-              hyperlink: {
-                title: `Podglad przez 2 sekundy: ${shortcut.label} (${shortcut.id})`,
-                onClick: () => previewShortcut(shortcut),
-              },
-            },
-          }),
-        },
-        {
-          cell: ({ shortcut }) => ({
-            text: deleteLabel,
-            state: {
-              ...deleteColor,
-              hyperlink: {
-                title: `Usun: ${shortcut.key} (${shortcut.id})`,
-                onClick: () => removeShortcut(shortcut, showAll),
-              },
-            },
-          }),
-        },
+        ...actions,
       ],
     });
   };
@@ -627,10 +734,9 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
 
   const cleanup = () => {
     turnOffAltExitMode();
-    cleanupShortcutMigration();
+    cleanupLegacyShortcuts();
     mapPreview.dispose();
     clearRouteTimer();
-    api.events.off('gmcp.char.info', syncClientShortcuts);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (api.events as any).off('walker.update', onBuiltInWalkerUpdate);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
