@@ -481,7 +481,7 @@ describe('client walker shortcuts', () => {
     cleanup();
   });
 
-  it('fits a compact shortcut and its actions on one line in a narrow output pane', () => {
+  it('fits a bordered shortcut table within a narrow output pane', () => {
     vi.stubGlobal('document', {
       getElementById: () => ({ clientWidth: 402, classList: { contains: () => false } }),
     });
@@ -501,8 +501,12 @@ describe('client walker shortcuts', () => {
     const run = mock.commandHooks[0].callback;
 
     expect(run('wk')).toBeNull();
-    expect(printedText(mock)).toEqual(['home 2 Pokoik w Kle… Prow. Idź 👁 🗑']);
-    const [[homeRow]] = vi.mocked(mock.api.output.print).mock.calls;
+    expect(printedText(mock)).toEqual([
+      '+----+-+---------+-----+---+--+--+',
+      '|home|2|Pokoik w…|Prow.|Idź|👁|🗑|',
+      '+----+-+---------+-----+---+--+--+',
+    ]);
+    const [, [homeRow]] = vi.mocked(mock.api.output.print).mock.calls;
     if (!(homeRow instanceof MockAnsiAwareBuffer)) throw new Error('Expected a clickable Walker row');
     homeRow.klik('Prow.');
     homeRow.klik('Idź');
@@ -513,10 +517,21 @@ describe('client walker shortcuts', () => {
 
     vi.mocked(mock.api.output.print).mockClear();
     expect(run('wk_all')).toBeNull();
-    expect(printedText(mock)).toEqual([
-      'home 2 Pokoik w Kle… Prow. Idź 👁 🗑',
-      'remote - Inna domena Prow. Idź 👁 🗑',
+    const table = printedText(mock);
+    expect(table).toEqual([
+      '+------+-+----------+-----+---+--+--+',
+      '|home  |2|Pokoik w… |Prow.|Idź|👁|🗑|',
+      '|remote|-|Inna dome…|Prow.|Idź|👁|🗑|',
+      '+------+-+----------+-----+---+--+--+',
     ]);
+    expect(table.every((line) => line.length <= 37)).toBe(true);
+
+    window.innerWidth = 320;
+    vi.mocked(mock.api.output.print).mockClear();
+    expect(run('wk_all')).toBeNull();
+    const narrowTable = printedText(mock);
+    expect(narrowTable).toHaveLength(4);
+    expect(narrowTable.every((line) => line.length === narrowTable[0].length && line.length <= 29)).toBe(true);
     cleanup();
   });
 

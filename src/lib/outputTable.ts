@@ -19,6 +19,7 @@ export interface OutputTableOptions<Row> {
   columns: OutputTableColumn<Row>[];
   rowState(row: Row): FormatStateSnapshot;
   borderState: FormatStateSnapshot;
+  cellPadding?: 0 | 1;
 }
 
 export function wrapTableCell(value: string, width: number): string[] {
@@ -39,7 +40,7 @@ export function wrapTableCell(value: string, width: number): string[] {
 }
 
 export function printOutputTable<Row>(options: OutputTableOptions<Row>): void {
-  const { api, rows, columns } = options;
+  const { api, rows, columns, cellPadding = 1 } = options;
   if (rows.length === 0 || columns.length === 0) return;
 
   const cells = rows.map((row) => columns.map((column) => column.cell(row)));
@@ -56,7 +57,8 @@ export function printOutputTable<Row>(options: OutputTableOptions<Row>): void {
     );
     return column.maxWidth === undefined ? contentWidth : Math.min(column.maxWidth, contentWidth);
   });
-  const border = widths.map((width) => `+${'-'.repeat(width + 2)}`).join('') + '+';
+  const space = ' '.repeat(cellPadding);
+  const border = widths.map((width) => `+${'-'.repeat(width + cellPadding * 2)}`).join('') + '+';
 
   const printBorder = () => {
     const buffer = new api.AnsiAwareBuffer(border);
@@ -77,7 +79,7 @@ export function printOutputTable<Row>(options: OutputTableOptions<Row>): void {
 
     for (let lineIndex = 0; lineIndex < lineCount; lineIndex += 1) {
       const buffer = new api.AnsiAwareBuffer();
-      buffer.append('| ', rowState);
+      buffer.append(`|${space}`, rowState);
 
       columns.forEach((column, columnIndex) => {
         const cell = rowCells[columnIndex];
@@ -91,7 +93,7 @@ export function printOutputTable<Row>(options: OutputTableOptions<Row>): void {
         if (leftPadding > 0) buffer.append(' '.repeat(leftPadding), rowState);
         if (text) buffer.append(text, cell.state ? { ...rowState, ...cell.state } : rowState);
         if (rightPadding > 0) buffer.append(' '.repeat(rightPadding), rowState);
-        buffer.append(columnIndex === columns.length - 1 ? ' |' : ' | ', rowState);
+        buffer.append(columnIndex === columns.length - 1 ? `${space}|` : `${space}|${space}`, rowState);
       });
 
       api.output.print(buffer);

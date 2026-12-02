@@ -161,8 +161,9 @@ const COMPACT_SHORTCUT_WIDTH_PX = 560;
 
 function getCompactShortcutColumns(): number | null {
   const output = globalThis.document?.getElementById('main_text_output_msg_wrapper');
-  const width = output?.clientWidth || globalThis.window?.innerWidth;
-  if (!width || width > COMPACT_SHORTCUT_WIDTH_PX) return null;
+  const viewportWidth = globalThis.window?.innerWidth || Infinity;
+  const width = Math.min(output?.clientWidth || Infinity, viewportWidth);
+  if (width > COMPACT_SHORTCUT_WIDTH_PX) return null;
 
   const style = output ? window.getComputedStyle(output) : undefined;
   const fontSize = (style && parseFloat(style.fontSize)) || 16;
@@ -175,12 +176,12 @@ function getCompactShortcutColumns(): number | null {
 }
 
 function shortenShortcutText(value: string, width: number): string {
-  const characters = Array.from(value.replace(/\s+/g, ' ').trim());
-  if (characters.length <= width) return characters.join('');
-  const end = width - 1;
-  const wordEnd = characters.lastIndexOf(' ', end);
-  const cutoff = wordEnd > 0 && end - wordEnd <= 3 ? wordEnd : end;
-  return characters.slice(0, cutoff).join('') + '…';
+  if (width <= 0) return '';
+  const text = value.replace(/\s+/g, ' ').trim();
+  if (text.length <= width) return text;
+  const prefix = text.slice(0, width - 1).replace(/[\uD800-\uDBFF]$/, '');
+  const wordEnd = text.lastIndexOf(' ', prefix.length);
+  return (wordEnd > 0 && prefix.length - wordEnd <= 3 ? prefix.slice(0, wordEnd) : prefix) + '…';
 }
 
 function printWalkerLine(api: PluginApi, message: string, color: string): void {
@@ -574,8 +575,9 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
     }
 
     const compactColumns = getCompactShortcutColumns();
-    const leadLabel = compactColumns === null ? '[ prowadz ]' : 'Prow.';
-    const walkLabel = compactColumns === null ? '[ idz ]' : 'Idź';
+    const shortActions = compactColumns !== null && compactColumns < 27;
+    const leadLabel = compactColumns === null ? '[ prowadz ]' : shortActions ? 'P' : 'Prow.';
+    const walkLabel = compactColumns === null ? '[ idz ]' : shortActions ? 'I' : 'Idź';
     const previewLabel = '👁';
     const deleteLabel = '🗑';
     const borderColor = api.colors.fromHex('#777777');
@@ -640,27 +642,29 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
     ];
 
     if (compactColumns !== null) {
-      for (const row of rows) {
-        const { shortcut, distance } = row;
-        const distanceText = distance === null ? '-' : String(distance);
-        const actionCells = actions.map((column) => column.cell(row));
-        const actionWidth = actionCells.reduce((width, cell) => width + cell.text.length + 1, 0);
-        const textWidth = compactColumns - distanceText.length - actionWidth - 2;
-        const keyWidth = Math.max(1, textWidth - Math.min(6, Math.floor(textWidth / 2)));
-        const key = shortenShortcutText(shortcut.key, keyWidth);
-        const label = shortenShortcutText(
-          shortcut.label,
-          Math.max(1, Math.min(18, textWidth - Array.from(key).length)),
-        );
-        const line = new api.AnsiAwareBuffer();
-        line.append(key, shortcutColor);
-        line.append(` ${distanceText} ${label}`, rowColor);
-        for (const action of actionCells) {
-          line.append(' ', rowColor);
-          line.append(action.text, action.state);
-        }
-        api.output.print(line);
-      }
+      const distanceText = (distance: number | null) => distance === null ? '-' : String(distance);
+      const distanceWidth = rows.reduce((width, { distance }) => Math.max(width, distanceText(distance).length), 0);
+      const actionWidth = leadLabel.length + walkLabel.length + previewLabel.length + deleteLabel.length;
+      const borderWidth = actions.length + 4; // Three data columns plus one separator at each edge.
+      const textWidth = Math.max(0, compactColumns - distanceWidth - actionWidth - borderWidth);
+      const maxKeyWidth = Math.min(12, textWidth - Math.min(8, Math.floor(textWidth / 2)));
+      const keyWidth = Math.min(maxKeyWidth, rows.reduce((width, { shortcut }) =>
+        Math.max(width, shortcut.key.length), 0));
+      const labelWidth = Math.min(18, textWidth - keyWidth);
+
+      printOutputTable({
+        api,
+        rows,
+        borderState: borderColor,
+        rowState: () => rowColor,
+        cellPadding: 0,
+        columns: [
+          { cell: ({ shortcut }) => ({ text: shortenShortcutText(shortcut.key, keyWidth), state: shortcutColor }) },
+          { align: 'right', cell: ({ distance }) => ({ text: distanceText(distance) }) },
+          { cell: ({ shortcut }) => ({ text: shortenShortcutText(shortcut.label, labelWidth) }) },
+          ...actions,
+        ],
+      });
       return;
     }
 
