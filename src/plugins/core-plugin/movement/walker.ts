@@ -153,17 +153,6 @@ interface LocationShortcut {
   label: string;
 }
 
-// Older clients and the installed plugin type package lack these APIs.
-type WalkerPluginApi = PluginApi & {
-  character?: { getName(): string | null };
-  storage?: {
-    character: {
-      get(key: string): unknown;
-      set(key: string, value: LocationShortcut[]): void;
-    };
-  };
-};
-
 const ACTIVE_SHORTCUTS_KEY = 'shortcuts';
 const WALKER_SHORTCUTS_KEY = 'walkerShortcuts';
 const SHORTCUTS_MIGRATION_KEY = 'p:walker:shortcuts:migrated';
@@ -208,7 +197,7 @@ function characterShortcutsKey(character: string): string {
   return `p:walker:shortcuts:${character}`;
 }
 
-function getShortcutCharacter(api: WalkerPluginApi): string {
+function getShortcutCharacter(api: PluginApi): string {
   return api.character ? (api.character.getName() ?? '').toLowerCase() : getCharName(api);
 }
 
@@ -218,8 +207,10 @@ function isInAltExitArea(api: PluginApi): boolean {
   const current = api.map.getRoom();
   if (!current) return false;
 
-  const directAreaName = current.areaId?.trim().toLocaleLowerCase('pl-PL');
-  if (directAreaName && ALT_EXIT_AREAS.has(directAreaName)) return true;
+  if ('areaId' in current && typeof current.areaId === 'string') {
+    const directAreaName = current.areaId.trim().toLocaleLowerCase('pl-PL');
+    if (ALT_EXIT_AREAS.has(directAreaName)) return true;
+  }
 
   const areas = api.map.getAreas();
   return (
@@ -250,7 +241,7 @@ function isLocationShortcut(entry: unknown): entry is LocationShortcut {
   return typeof shortcut.key === 'string' && Number.isSafeInteger(shortcut.id) && typeof shortcut.label === 'string';
 }
 
-function getLocationShortcuts(api: WalkerPluginApi): LocationShortcut[] | null {
+function getLocationShortcuts(api: PluginApi): LocationShortcut[] | null {
   const character = getShortcutCharacter(api);
   if (!character) return null;
 
@@ -294,7 +285,7 @@ function getLocationShortcuts(api: WalkerPluginApi): LocationShortcut[] | null {
   }
 }
 
-function getLocationShortcut(api: WalkerPluginApi, key: string): LocationShortcut | null {
+function getLocationShortcut(api: PluginApi, key: string): LocationShortcut | null {
   return (
     getLocationShortcuts(api)?.find(
       (shortcut) => shortcut.key.toLocaleLowerCase('pl-PL') === key.toLocaleLowerCase('pl-PL'),
@@ -302,7 +293,7 @@ function getLocationShortcut(api: WalkerPluginApi, key: string): LocationShortcu
   );
 }
 
-function saveLocationShortcuts(api: WalkerPluginApi, shortcuts: LocationShortcut[], syncClient = true): boolean {
+function saveLocationShortcuts(api: PluginApi, shortcuts: LocationShortcut[], syncClient = true): boolean {
   const character = getShortcutCharacter(api);
   if (!character) return false;
 
@@ -321,7 +312,7 @@ function saveLocationShortcuts(api: WalkerPluginApi, shortcuts: LocationShortcut
   }
 }
 
-function saveCurrentLocationShortcut(api: WalkerPluginApi, key: string, customLabel?: string): void {
+function saveCurrentLocationShortcut(api: PluginApi, key: string, customLabel?: string): void {
   const current = api.map.getRoom();
   if (!current) {
     printWalkerFeedback(api, '[walker] brak aktualnej lokacji na mapie');
@@ -360,7 +351,7 @@ function saveCurrentLocationShortcut(api: WalkerPluginApi, key: string, customLa
   }
 }
 
-function setupZcAndShortcutWalker(api: WalkerPluginApi): { cleanup: () => void; hasPendingRoute: () => boolean } {
+function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPendingRoute: () => boolean } {
   const mapPreview = createMapPreviewController(api, {
     durationMs: 2_000,
     missingRoomMessage: '[walker] mapa nie zna biezacej lokacji',
