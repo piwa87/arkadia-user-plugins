@@ -482,8 +482,9 @@ describe('client walker shortcuts', () => {
   });
 
   it('fits a bordered shortcut table within a narrow output pane', () => {
+    const outputPane = { clientWidth: 402, classList: { contains: () => false } };
     vi.stubGlobal('document', {
-      getElementById: () => ({ clientWidth: 402, classList: { contains: () => false } }),
+      getElementById: () => outputPane,
     });
     vi.stubGlobal('window', {
       innerWidth: 1024,
@@ -532,6 +533,27 @@ describe('client walker shortcuts', () => {
     const narrowTable = printedText(mock);
     expect(narrowTable).toHaveLength(4);
     expect(narrowTable.every((line) => line.length === narrowTable[0].length && line.length <= 29)).toBe(true);
+
+    window.innerWidth = 1024;
+    outputPane.clientWidth = 900;
+    vi.mocked(mock.api.output.print).mockClear();
+    expect(run('WK_MOBILE')).toBeNull();
+    expect(printedText(mock)).toEqual([
+      '+----+-+---------+-----+---+--+--+',
+      '|home|2|Pokoik w…|Prow.|Idź|👁|🗑|',
+      '+----+-+---------+-----+---+--+--+',
+    ]);
+    const [, [forcedRow]] = vi.mocked(mock.api.output.print).mock.calls;
+    if (!(forcedRow instanceof MockAnsiAwareBuffer)) throw new Error('Expected a clickable Walker row');
+    vi.mocked(mock.api.map.findPath).mockImplementation((_from, to) => [1, to]);
+
+    vi.mocked(mock.api.output.print).mockClear();
+    forcedRow.klik('🗑');
+    expect(printedText(mock)).toContain('|remote|1|Inna dome…|Prow.|Idź|👁|🗑|');
+
+    vi.mocked(mock.api.output.print).mockClear();
+    expect(run('wk')).toBeNull();
+    expect(printedText(mock)).toContain('| remote | 99999 | 1 lok. | Inna domena | [ prowadz ] | [ idz ] | 👁 | 🗑 |');
     cleanup();
   });
 

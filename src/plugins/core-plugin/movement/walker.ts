@@ -158,11 +158,12 @@ const WALKER_SHORTCUTS_KEY = 'walkerShortcuts';
 const SHORTCUTS_MIGRATION_KEY = 'p:walker:shortcuts:migrated';
 const WALKER_FEEDBACK_COLOR = '#3f7255';
 const COMPACT_SHORTCUT_WIDTH_PX = 560;
+const MOBILE_PREVIEW_WIDTH_PX = 402;
 
-function getCompactShortcutColumns(): number | null {
+function getCompactShortcutColumns(forceMobile: boolean): number | null {
   const output = globalThis.document?.getElementById('main_text_output_msg_wrapper');
   const viewportWidth = globalThis.window?.innerWidth || Infinity;
-  const width = Math.min(output?.clientWidth || Infinity, viewportWidth);
+  const width = Math.min(output?.clientWidth || Infinity, viewportWidth, forceMobile ? MOBILE_PREVIEW_WIDTH_PX : Infinity);
   if (width > COMPACT_SHORTCUT_WIDTH_PX) return null;
 
   const style = output ? window.getComputedStyle(output) : undefined;
@@ -501,7 +502,7 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
 
   const previewShortcut = (shortcut: LocationShortcut) => mapPreview.preview(shortcut.id);
 
-  const removeShortcut = (shortcut: LocationShortcut, showAll: boolean, character: string) => {
+  const removeShortcut = (shortcut: LocationShortcut, character: string, refreshShortcuts: () => void) => {
     if (getShortcutCharacter(api) !== character) {
       printWalkerFeedback(api, '[walker] postac sie zmienila; otworz ponownie liste skrotow');
       return;
@@ -516,7 +517,7 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
     const current = shortcuts.find((saved) => saved.key === shortcut.key);
     if (!current || current.id !== shortcut.id || current.label !== shortcut.label) {
       printWalkerFeedback(api, '[walker] skrot sie zmienil; odswiezono liste');
-      printShortcuts(showAll);
+      refreshShortcuts();
       return;
     }
 
@@ -529,10 +530,10 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
     }
 
     printWalkerFeedback(api, `[walker] usunieto skrot ${shortcut.key}: ${shortcut.label} (${shortcut.id})`);
-    printShortcuts(showAll);
+    refreshShortcuts();
   };
 
-  const printShortcuts = (showAll = false) => {
+  const printShortcuts = ({ showAll = false, forceMobile = false } = {}): void => {
     const character = getShortcutCharacter(api);
     const shortcuts = getLocationShortcuts(api);
     if (!shortcuts) {
@@ -574,7 +575,8 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
       return;
     }
 
-    const compactColumns = getCompactShortcutColumns();
+    const compactColumns = getCompactShortcutColumns(forceMobile);
+    const refresh = () => printShortcuts({ showAll, forceMobile });
     const shortActions = compactColumns !== null && compactColumns < 27;
     const leadLabel = compactColumns === null ? '[ prowadz ]' : shortActions ? 'P' : 'Prow.';
     const walkLabel = compactColumns === null ? '[ idz ]' : shortActions ? 'I' : 'Idź';
@@ -634,7 +636,7 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
             ...deleteColor,
             hyperlink: {
               title: `Usun: ${shortcut.key} (${shortcut.id})`,
-              onClick: () => removeShortcut(shortcut, showAll, character),
+              onClick: () => removeShortcut(shortcut, character, refresh),
             },
           },
         }),
@@ -692,7 +694,12 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
     }
 
     if (/^wk_all$/i.test(trimmed)) {
-      printShortcuts(true);
+      printShortcuts({ showAll: true });
+      return null;
+    }
+
+    if (/^wk_mobile$/i.test(trimmed)) {
+      printShortcuts({ forceMobile: true });
       return null;
     }
 

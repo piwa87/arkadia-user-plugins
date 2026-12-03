@@ -258,6 +258,7 @@ export function setupHelpAliases(api: PluginApi): void {
       { section: 'WALKER / ZC + PUSTKOWIA' },
       { cmd: 'wk', desc: 'show saved location shortcuts' },
       { cmd: 'wk_all', desc: 'show all shortcuts, including unreachable ones' },
+      { cmd: 'wk_mobile', desc: 'show the mobile shortcut table on any screen' },
       { cmd: 'wk <shortcut>', desc: 'walk to a saved location with the client walker' },
       { cmd: 'wk <shortcut> !', desc: 'walk to a saved location with the client walker' },
       { cmd: 'wk+ <key> [label]', desc: 'save or update a Walker shortcut for the active character' },
