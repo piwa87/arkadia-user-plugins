@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { setupKarczmaAliases } from '../src/plugins/core-plugin/karczma';
 import { setupEventTriggers } from '../src/plugins/core-plugin/triggers/events';
 import { createMockApi, MockAnsiAwareBuffer, runLine } from './helpers/mockApi';
 
@@ -72,7 +73,43 @@ describe('core-plugin event triggers', () => {
     expect(line!.replace).toHaveBeenCalledWith([0, text.length], '--> Jedzenie OK');
     expect(line!.color).toHaveBeenCalledWith([13, 15], { foreground: { space: 'hex', color: '#00aa04' } });
     expect(line!.text).toBe('--> Jedzenie OK');
+    expect(mock.api.bind.set).not.toHaveBeenCalled();
   });
+
+  it.each(['seated', 'standing', 'stood before pressing the bind'])(
+    'arms the meal bind without sending commands when %s',
+    (posture) => {
+      vi.useFakeTimers();
+      try {
+        const mock = createMockApi();
+        const karczma = setupKarczmaAliases(mock.api);
+        setupEventTriggers(mock.api, karczma.onEatingLimit);
+        mock.aliases.find(({ pattern }) => pattern.test('karcz'))!.callback('karcz'.match(/^karcz$/i)!);
+        vi.runAllTimers();
+        vi.mocked(mock.api.command.send).mockClear();
+
+        if (posture !== 'standing') runLine(mock, 'Siadasz za trzecim solidnym stolem.');
+        runLine(mock, 'Nie dasz rady tego juz zjesc.');
+
+        expect(mock.api.command.send).not.toHaveBeenCalled();
+        expect(mock.api.bind.set).toHaveBeenCalledExactlyOnceWith(
+          posture === 'standing' ? 'ztm' : 'wstan;ztm',
+          expect.any(Function),
+          true,
+        );
+
+        if (posture === 'stood before pressing the bind') runLine(mock, 'Wstajesz od trzeciego solidnego stolu.');
+        const [, pressBind] = vi.mocked(mock.api.bind.set).mock.calls[0];
+        pressBind!();
+
+        expect(vi.mocked(mock.api.command.send).mock.calls).toEqual(
+          posture === 'seated' ? [['wstan'], ['ztm']] : [['ztm']],
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('substitutes drinking warning with a green OK response', async () => {
     const mock = setup();

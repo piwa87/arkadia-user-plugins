@@ -1,7 +1,9 @@
 import type { PluginApi } from '@arkadia/plugin-types';
 import { getCharName } from '../../lib/getCharName';
+import { registerTokenGate } from '../../lib/registerTokenGate';
 import { withDelay } from '../../lib/withDelay';
 
+const TAG = 'karczma';
 const TAG_SIAD = 'siad_oneshot';
 
 const PREPOSITION = /^(przy|na|za|w|przed|po|obok|pod|kolo|wokol|miedzy|nad)\b/i;
@@ -40,7 +42,38 @@ function triggerSiadPrompt(api: PluginApi): void {
   api.command.send('usiadz');
 }
 
-export function setupKarczmaAliases(api: PluginApi): void {
+export function setupKarczmaAliases(api: PluginApi): {
+  onEatingLimit: () => void;
+  cleanup: () => void;
+} {
+  let seated = false;
+  let waitingForEatingLimit = false;
+  let mealBind: string | null = null;
+
+  registerTokenGate(api, 'siadasz', /^Siadasz\b/, (line) => {
+    seated = true;
+    return line;
+  }, TAG);
+  registerTokenGate(api, 'wstajesz', /^Wstajesz\b/, (line) => {
+    seated = false;
+    return line;
+  }, TAG);
+
+  const resetVisit = () => {
+    seated = false;
+    waitingForEatingLimit = false;
+  };
+  const clearMealBind = () => {
+    if (mealBind !== null && api.bind.get() === mealBind) api.bind.clear();
+    mealBind = null;
+  };
+  const onDisconnect = () => {
+    resetVisit();
+    clearMealBind();
+  };
+  api.events.on('mapMove', resetVisit);
+  api.events.on('client.disconnect', onDisconnect);
+
   // ── Siad ────────────────────────────────────────────────────────────────────
   // `siad` sits down, picking a random spot from the game's "Gdzie chcesz
   // usiasc?" prompt (one-shot trigger), then sends `usiadz <spot>` after a
@@ -54,6 +87,8 @@ export function setupKarczmaAliases(api: PluginApi): void {
   // ── Karcz ───────────────────────────────────────────────────────────────────
   // `karcz` — sit, look around, sit at a random spot, open the menu.
   api.aliases.register(/^karcz$/i, () => {
+    clearMealBind();
+    waitingForEatingLimit = true;
     api.command.send('usiadz');
     api.command.send('rozejrzyj sie z namyslem');
     withDelay(367, 867, () => {
@@ -63,4 +98,22 @@ export function setupKarczmaAliases(api: PluginApi): void {
     });
     return true;
   });
+
+  return {
+    onEatingLimit: () => {
+      if (!waitingForEatingLimit) return;
+      waitingForEatingLimit = false;
+      mealBind = seated ? 'wstan;ztm' : 'ztm';
+      api.bind.set(mealBind, () => {
+        mealBind = null;
+        if (seated) api.command.send('wstan');
+        api.command.send('ztm');
+      }, true);
+    },
+    cleanup: () => {
+      api.events.off('mapMove', resetVisit);
+      api.events.off('client.disconnect', onDisconnect);
+      onDisconnect();
+    },
+  };
 }

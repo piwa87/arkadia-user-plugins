@@ -23,6 +23,7 @@ const WAIT_PATTERNS: RegExp[] = [
 
 const BAD_PATTERNS: RegExp[] = [
   /Odpadasz od \S+ i lecisz w dol/,
+  /^Bierzesz rozbieg i probujesz przeskoczyc wyrwe, jednak zle wymierzasz odleglosc i z impetem spadasz w dol!$/,
 ];
 
 // #endregion
@@ -69,7 +70,7 @@ export function setupColMovements(api: PluginApi): void {
 
   registerTokenGate(
     api,
-    'odpadasz',
+    ['odpadasz', 'wymierzasz'],
     BAD_PATTERNS,
     (line) => applyStatus(line, 'ZLE', badPrefixColor),
     TAG,

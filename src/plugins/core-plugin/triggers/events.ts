@@ -3,7 +3,7 @@ import { getMyColor } from '../../../lib/colors/my-colors';
 import { getAnsiFormatState } from '../../../lib/colors/my-ansi-colors';
 import { registerTokenGate } from '../../../lib/registerTokenGate';
 
-export function setupEventTriggers(api: PluginApi): void {
+export function setupEventTriggers(api: PluginApi, onEatingLimit?: () => void): void {
   const tag = 'eventTriggers';
 
   const cyanColor = api.colors.fromHex('#22d3ee');
@@ -107,6 +107,7 @@ export function setupEventTriggers(api: PluginApi): void {
       const msg = '--> Jedzenie OK';
       line.replace([0, line.text.length], msg);
       line.color([msg.indexOf('OK'), msg.indexOf('OK') + 2], jedzOkColor);
+      onEatingLimit?.();
       return line;
     },
     tag,

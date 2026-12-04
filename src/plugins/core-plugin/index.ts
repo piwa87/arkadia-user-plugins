@@ -127,6 +127,7 @@ const TRIGGER_TAGS = [
   'morze',
   'pokoniuchy',
   'pingSounds',
+  'karczma',
   'pakujZiolaWoreczekGag',
   'stun',
   'tmpk',
@@ -169,6 +170,7 @@ let cleanupPlecak: (() => void) | null = null;
 let cleanupLocationTriggers: (() => void) | null = null;
 let cleanupLocationCommands: (() => void) | null = null;
 let cleanupDoo: (() => void) | null = null;
+let cleanupKarczma: (() => void) | null = null;
 let cleanupMiscAliases: (() => void) | null = null;
 let cleanupAtakiTriggers: (() => void) | null = null;
 let cleanupTriggerTags: (() => void) | null = null;
@@ -214,10 +216,11 @@ export async function init(api: PluginApi): Promise<PluginInfo> {
   setupPrzelamAliases(api);
   cleanupDoo = setupDooAliases(api);
   setupEquipmentAliases(api);
-  setupEventTriggers(api);
   setupGlassSounds(api);
   setupHelpAliases(api);
-  setupKarczmaAliases(api);
+  const karczma = setupKarczmaAliases(api);
+  cleanupKarczma = karczma.cleanup;
+  setupEventTriggers(api, karczma.onEatingLimit);
   setupKeyboardBindings(api);
   setCenterCommand('c1');
   setupKondycjeAliases(api, kondycjeState);
@@ -346,6 +349,8 @@ export async function destroy(): Promise<void> {
   cleanupNearestKnowledgeAlias = null;
   cleanupDoo?.();
   cleanupDoo = null;
+  cleanupKarczma?.();
+  cleanupKarczma = null;
   cleanupMiscAliases?.();
   cleanupMiscAliases = null;
   cleanupAtakiTriggers?.();
