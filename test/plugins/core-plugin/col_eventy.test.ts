@@ -120,6 +120,7 @@ describe('col_eventy', () => {
   it.each([
     ['Wydobywasz swoje cialo z blotnistej mazi.', '   good   '],
     ['Czujesz sie znacznie lepiej.', '   good   '],
+    ['Juz jestes otulony plaszczem.', '   good   '],
   ])('labels positive information as good: %s', (text, prefix) => {
     const mock = setup();
     const line = runLine(mock, text);

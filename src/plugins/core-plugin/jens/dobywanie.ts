@@ -3,116 +3,61 @@ import { storage } from '../../../lib/storage';
 import { registerTextAlias } from '../../../lib/registerTextAlias';
 import type { DobywanieState } from '../dobywanie/state';
 
-// jens's weapon-drawing (dobywanie) aliases. Migrated from the CMUD
-// `aliasy_dobywania` class. jens carries one weapon at a time (mace / sword /
-// axe); `dob1/dob2/dob3` pick which one `dob` draws.
-
-type WeaponType = 'maczuga' | 'miecz' | 'topor';
-
-const WEAPON_KEY = 'dobywanie_weapon';
+const LOADOUT_KEY = 'jens_dob_loadout';
+type Loadout = 'miecz' | 'miecz_tarcza';
 
 export function setupJensDobywanie(api: PluginApi, state: DobywanieState): void {
-  // Character-local state (the shared DobywanieState only tracks `drawn`).
-  let weapon: WeaponType = storage.get<WeaponType>(WEAPON_KEY) ?? 'maczuga';
+  let loadout = storage.get<Loadout>(LOADOUT_KEY) ?? 'miecz';
   let armorWorn = true;
-
-  const putAllAway = (): void => {
-    state.drawn = false;
-    api.command.send('wloz miecz do nitowanej pochwy');
-    api.command.send('wloz dobyta bron do swojego temblaka');
-    api.command.send('gzzarzuc zalozona tarcze');
-    api.command.send('otu');
-  };
-
-  const drawMace = (): void => {
-    state.drawn = true;
-    api.command.send('wez maczuge ze swojego temblaka');
-    api.command.send('dobadz maczugi');
-    api.command.send('gzzdejmij');
-    api.command.send('zaloz tarcze');
-  };
 
   const drawSword = (): void => {
     state.drawn = true;
-    api.command.send('wez miecz z nitowanej pochwy');
-    api.command.send('dobadz miecza');
-    api.command.send('zaloz tarcze');
-  };
-
-  const drawAxe = (): void => {
-    state.drawn = true;
-    api.command.send('wez topor ze swojego temblaka');
-    api.command.send('dobadz topora');
-    api.command.send('gzzdejmij');
-    api.command.send('zaloz tarcze');
+    api.command.send('gzdobadz demonstracyjnie');
   };
 
   const drawCurrent = (): void => {
-    switch (weapon) {
-      case 'maczuga':
-        drawMace();
-        break;
-      case 'miecz':
-        drawSword();
-        break;
-      case 'topor':
-        drawAxe();
-        break;
+    if (loadout === 'miecz_tarcza') {
+      api.command.send('wyj tarcze');
+      api.command.send('zaloz tarcze');
     }
+    drawSword();
   };
 
-  // Let the shared `c` kill aliases auto-draw the selected weapon.
-  state.drawCurrent = () => drawCurrent();
+  // Let the shared `c` kill aliases auto-draw the selected loadout.
+  state.drawCurrent = drawCurrent;
 
-  // dob / db — draw currently selected weapon
+  // dob / db — draw the selected loadout
   api.aliases.register(/^(?:dob|db)$/, () => {
     drawCurrent();
     return true;
   });
 
-  // dobmc — draw mace explicitly
-  api.aliases.register(/^dobmc$/, () => {
-    drawMace();
-    return true;
-  });
-
-  // dobm — draw sword explicitly
+  // dobm — draw the sword without equipping the shield
   api.aliases.register(/^dobm$/, () => {
     drawSword();
     return true;
   });
 
-  // dobt — draw axe explicitly
-  api.aliases.register(/^dobt$/, () => {
-    drawAxe();
-    return true;
-  });
-
-  // dob1/dob2/dob3 — select active weapon (persisted to localStorage)
+  // dob1 / dob2 — select the loadout used by dob and db
   api.aliases.register(/^dob1$/, () => {
-    weapon = 'maczuga';
-    storage.set(WEAPON_KEY, 'maczuga');
-    api.output.print('--> Macka');
+    loadout = 'miecz';
+    storage.set(LOADOUT_KEY, loadout);
+    api.output.print('--> Miecz dwureczny');
     return true;
   });
 
   api.aliases.register(/^dob2$/, () => {
-    weapon = 'miecz';
-    storage.set(WEAPON_KEY, 'miecz');
-    api.output.print('--> Miecz');
+    loadout = 'miecz_tarcza';
+    storage.set(LOADOUT_KEY, loadout);
+    api.output.print('--> Miecz + tarcza');
     return true;
   });
 
-  api.aliases.register(/^dob3$/, () => {
-    weapon = 'topor';
-    storage.set(WEAPON_KEY, 'topor');
-    api.output.print('--> Topor');
-    return true;
-  });
-
-  // opu — sheathe all weapons, sling shield, wrap in cloak
+  // opu — sling the two-handed sword across the back and wrap in cloak
   api.aliases.register(/^opu$/, () => {
-    putAllAway();
+    state.drawn = false;
+    api.command.send('gzprzewies miecz');
+    api.command.send('otu');
     return true;
   });
 
@@ -122,23 +67,10 @@ export function setupJensDobywanie(api: PluginApi, state: DobywanieState): void 
   // opus — sheathe dagger into ornate scabbard
   registerTextAlias(api, /^opus$/, 'powsun sztylet do wyszukanej pochwy');
 
-  // skifb1 — sheathe everything, switch to mace, draw mace
-  api.aliases.register(/^skifb1$/, () => {
-    putAllAway();
-    weapon = 'maczuga';
-    storage.set(WEAPON_KEY, 'maczuga');
-    api.output.print('--> Macka');
-    drawMace();
-    return true;
-  });
-
-  // dobny — discard broken weapons, re-draw from storage
+  // dobny — discard broken weapons and draw the selected loadout
   api.aliases.register(/^dobny$/, () => {
     api.command.send('odloz zlamane bronie');
-    api.command.send('podobadz miecza z nitowanej pochwy');
-    api.command.send('wyj miecz');
-    api.command.send('dobadz miecza');
-    api.command.send('dobadz topora');
+    drawCurrent();
     return true;
   });
 

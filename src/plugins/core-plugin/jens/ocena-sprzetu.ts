@@ -13,9 +13,9 @@ export function setupJensOcenaSprzetu(api: PluginApi): void {
     return true;
   });
 
-  // miecz! — quick evaluation of a one-handed sword from the room container.
+  // miecz! — quick evaluation of a two-handed sword from the room container.
   api.aliases.register(/^miecz!$/, () => {
-    api.command.send('we jednoreczny miecz');
+    api.command.send('we dwureczny miecz');
     api.command.send('ocen go');
     api.command.send('odloz go');
     return true;

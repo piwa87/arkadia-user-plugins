@@ -1,4 +1,5 @@
 import type { AnsiAwareBuffer, PluginApi } from '@arkadia/plugin-types';
+import { getCharName } from '../../lib/getCharName';
 import { registerTokenGate } from '../../lib/registerTokenGate';
 import { storage } from '../../lib/storage';
 import { withDelay } from '../../lib/withDelay';
@@ -7,10 +8,8 @@ const TAG = 'wycinanie';
 const WIJ_PACK_TAG = 'wycinanieWijPack';
 
 /** true if the currently selected weapon is a sword (can cut without switching) */
-function isSwordSelected(): boolean {
-  // Jens: dobywanie_weapon → 'maczuga' | 'miecz' | 'topor'
-  const jensWeapon = storage.get<string>('dobywanie_weapon');
-  if (jensWeapon === 'miecz') return true;
+function isSwordSelected(api: PluginApi): boolean {
+  if (getCharName(api) === 'jens') return true;
 
   // Gertruda: gertruda_dob_loadout → 'miecze' | 'topory' | 'miecz_topor'
   const gertrudaLoadout = storage.get<string>('gertruda_dob_loadout');
@@ -32,7 +31,7 @@ export function setupWycinanieAliases(api: PluginApi): void {
     if (total < 1) return true;
 
     let current = 1;
-    const sword = isSwordSelected();
+    const sword = isSwordSelected(api);
 
     // Clean up any previous in-progress sequence
     api.triggers.removeByTag(TAG);
