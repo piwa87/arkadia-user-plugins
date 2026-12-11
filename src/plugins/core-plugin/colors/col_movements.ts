@@ -72,7 +72,7 @@ export function setupColMovements(api: PluginApi): void {
     api,
     ['odpadasz', 'wymierzasz'],
     BAD_PATTERNS,
-    (line) => applyStatus(line, 'ZLE', badPrefixColor),
+    (line) => applyStatus(line, 'bad', badPrefixColor),
     TAG,
   );
 }

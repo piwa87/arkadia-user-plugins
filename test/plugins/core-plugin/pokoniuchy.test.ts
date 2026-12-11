@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { storage } from '../../../src/lib/storage';
+import { POK_CLOUD_PATH, POK_IMPORT_KEY_HEADER } from '../../../src/shared/pokoniuchy-api';
 import {
   POK_SHORTS,
+  POK_PLUGIN_VERSION,
   POK_STORAGE_KEY,
   POK_WORLD_REBIRTH_STORAGE_KEY,
   WORLD_REBIRTH_STORAGE_KEY,
@@ -18,13 +20,17 @@ class FakeElement {
   title = '';
   type = '';
   disabled = false;
+  value = '';
   onclick: (() => void) | null = null;
+  onsubmit: ((event: Event) => void) | null = null;
 
   constructor(public tag: string) {}
 
   append(...children: FakeElement[]): void {
     this.children.push(...children);
   }
+
+  focus(): void {}
 
   find(predicate: (element: FakeElement) => boolean): FakeElement | null {
     for (const child of this.children) {
@@ -154,11 +160,93 @@ describe('pokoniuchy', () => {
     expect(output).toContain('poko+');
     expect(output).toContain('pokow');
     expect(output).toContain('poko_dodaj <opis>');
+    expect(output).toContain('poko_dodaj <ID> <opis>');
     expect(output).toContain('poko_reset');
     expect(output).toContain('poko_zglos');
     expect(output).toContain('ID lokacji');
     expect(output).toContain('💀');
     expect(output).toContain('CLEAR');
+    expect(output).toContain('Nie bądź sknerą, podziel się znaleziskami!');
+    expect(output).not.toContain('poko_pobierz');
+  });
+
+  it('only shares confirmed findings after a click in help', async () => {
+    const worldRebirth = Date.UTC(2026, 8, 15, 14, 13, 2) / 1_000;
+    localStorage.setItem(WORLD_REBIRTH_STORAGE_KEY, String(new Date(2026, 8, 15, 14, 13, 2).getTime() / 1_000));
+    storage.set(POK_STORAGE_KEY, [
+      { roomId: 20, short: 'Stara wielka wiwerna', areaId: 1, areaName: 'Obszar 1' },
+      { roomId: 30, short: 'Stara wielka wiwerna', areaId: 1, areaName: 'Obszar 1', worldRebirth: 1 },
+    ]);
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ accepted: true }));
+    vi.stubGlobal('fetch', fetch);
+    const mock = createMockApi();
+    vi.mocked(mock.api.map.getRoom).mockReturnValue({ id: 20, area: 1 } as ReturnType<typeof mock.api.map.getRoom>);
+    setupPok(mock.api);
+
+    runAlias(mock.aliases, 'poko+');
+    runLine(mock, 'Stara wielka wiwerna');
+    runAlias(mock.aliases, 'poko_help');
+    expect(fetch).not.toHaveBeenCalled();
+
+    const help = (vi.mocked(mock.api.output.print).mock.calls as unknown[][])
+      .map(([value]) => value)
+      .find((value): value is MockAnsiAwareBuffer => (
+        value instanceof MockAnsiAwareBuffer && value.text.includes('[Podziel się znaleziskami]')
+      ))!;
+    help.klik('[Podziel się znaleziskami]');
+    await vi.waitFor(() => {
+      expect(mock.api.output.print).toHaveBeenCalledWith('[poko] Dzięki, że podzieliłeś się znaleziskami!');
+    });
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toContain(POK_CLOUD_PATH);
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      worldRebirth,
+      findings: [{ roomId: 20, short: 'Stara wielka wiwerna' }],
+    });
+  });
+
+  it('uses a masked key field and merges only missing creature locations into the local list', async () => {
+    const worldRebirth = Date.UTC(2026, 8, 15, 14, 13, 2) / 1_000;
+    localStorage.setItem(WORLD_REBIRTH_STORAGE_KEY, String(new Date(2026, 8, 15, 14, 13, 2).getTime() / 1_000));
+    const local = { roomId: 20, short: 'Stara wielka wiwerna', areaId: 1, areaName: 'Obszar 1', worldRebirth, slain: true };
+    storage.set(POK_STORAGE_KEY, [local]);
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({
+      worldRebirth,
+      findings: [
+        { roomId: 20, short: 'Grozna wezowata wiwerna' },
+        { roomId: 20, short: 'Okropna kudlata harpia' },
+        { roomId: 30, short: 'Dziwna wielka wiwerna' },
+      ],
+    }));
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('document', { createElement: (tag: string) => new FakeElement(tag) });
+    const mock = createMockApi();
+    const createPopup = vi.fn(async (_title: string, _form: FakeElement) => ({
+      close: vi.fn(),
+      onClose: vi.fn(),
+    }));
+    Object.assign(mock.api.ui, { createPopup });
+    setupPok(mock.api);
+
+    runAlias(mock.aliases, 'poko_pobierz');
+    await Promise.resolve();
+    expect(fetch).not.toHaveBeenCalled();
+    const form = createPopup.mock.calls[0][1];
+    const field = form.find((element) => element.tag === 'input')!;
+    expect(field.type).toBe('password');
+    field.value = 'test-import-key';
+    form.onsubmit?.(new Event('submit'));
+    await vi.waitFor(() => expect(mock.api.output.print).toHaveBeenCalledWith('[poko] Dodano nowe znaleziska: 2. Na liście: 3.'));
+
+    expect(field.value).toBe('');
+    expect(fetch.mock.calls[0][0]).toContain(`worldRebirth=${worldRebirth}`);
+    expect(fetch.mock.calls[0][1]?.headers).toEqual({ [POK_IMPORT_KEY_HEADER]: 'test-import-key' });
+    expect(storage.get<PokFinding[]>(POK_STORAGE_KEY)).toMatchObject([
+      local,
+      { roomId: 20, short: 'Okropna kudlata harpia', worldRebirth },
+      { roomId: 30, short: 'Dziwna wielka wiwerna', worldRebirth },
+    ]);
   });
 
   it('prints clickable GitHub links for bugs, ideas and existing issues', () => {
@@ -182,13 +270,13 @@ describe('pokoniuchy', () => {
 
     expect(open).toHaveBeenNthCalledWith(
       1,
-      'https://github.com/piwa87/arkadia-user-plugins/issues/new?template=pokoniuchy_bug.yml&version=1.1.2',
+      `https://github.com/piwa87/arkadia-user-plugins/issues/new?template=pokoniuchy_bug.yml&version=${POK_PLUGIN_VERSION}`,
       '_blank',
       'noopener,noreferrer',
     );
     expect(open).toHaveBeenNthCalledWith(
       2,
-      'https://github.com/piwa87/arkadia-user-plugins/issues/new?template=pokoniuchy_feature.yml&version=1.1.2',
+      `https://github.com/piwa87/arkadia-user-plugins/issues/new?template=pokoniuchy_feature.yml&version=${POK_PLUGIN_VERSION}`,
       '_blank',
       'noopener,noreferrer',
     );
@@ -851,9 +939,44 @@ describe('pokoniuchy', () => {
     setupPok(mock.api);
 
     runAlias(mock.aliases, 'poko_dodaj');
+    runAlias(mock.aliases, 'poko_dodaj 67374');
 
     expect(storage.get(POK_STORAGE_KEY)).toBeNull();
-    expect(mock.api.output.print).toHaveBeenCalledWith('[poko] Uzycie: poko_dodaj <opis>');
+    expect(mock.api.output.print).toHaveBeenCalledTimes(2);
+    expect(mock.api.output.print).toHaveBeenLastCalledWith(
+      '[poko] Uzycie: poko_dodaj <opis> lub poko_dodaj <ID> <opis>',
+    );
+  });
+
+  it('saves a remote description under the specified room and uses its area', () => {
+    const mock = createMockApi({ room: { id: 23456, area: 11 } });
+    vi.mocked(mock.api.map.getRoomById).mockReturnValue({ id: 67374, area: 21 } as ReturnType<typeof mock.api.map.getRoomById>);
+    vi.mocked(mock.api.map.getAreas).mockReturnValue([{ areaId: 21, areaName: 'Testowa kraina', rooms: [] }]);
+    setupPok(mock.api);
+
+    runAlias(mock.aliases, 'poko_dodaj 67374 BLADA_DUPA');
+    runAlias(mock.aliases, 'poko_dodaj 67374 blada dupa');
+    runAlias(mock.aliases, 'poko_dodaj 67374 Notatka z Novigradu');
+
+    expect(mock.api.map.getRoomById).toHaveBeenCalledWith(67374);
+    expect(mock.api.command.send).not.toHaveBeenCalled();
+    expect(storage.get<PokFinding[]>(POK_STORAGE_KEY)).toEqual([
+      { roomId: 67374, short: 'blada dupa', areaId: 21, areaName: 'Testowa kraina' },
+      { roomId: 67374, short: 'Notatka z Novigradu', areaId: 21, areaName: 'Testowa kraina' },
+    ]);
+  });
+
+  it('rejects unknown and invalid room IDs without saving a finding locally', () => {
+    const mock = createMockApi({ room: { id: 23456, area: 11 } });
+    setupPok(mock.api);
+
+    runAlias(mock.aliases, 'poko_dodaj 67374 Nieznana lokacja');
+    runAlias(mock.aliases, 'poko_dodaj -1 Niepoprawny numer');
+
+    expect(mock.api.map.getRoomById).toHaveBeenCalledExactlyOnceWith(67374);
+    expect(mock.api.output.print).toHaveBeenCalledWith('[poko] Mapa nie zna lokacji o ID 67374.');
+    expect(mock.api.output.print).toHaveBeenLastCalledWith('[poko] ID lokacji musi byc dodatnia liczba calkowita.');
+    expect(storage.get(POK_STORAGE_KEY)).toBeNull();
   });
 
   it('supports poko_lista but no longer handles old pok aliases', () => {

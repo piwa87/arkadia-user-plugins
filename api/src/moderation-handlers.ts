@@ -10,7 +10,7 @@ import type {
 import { AKCJE_MODERACJI } from '../../src/shared/rkg-api';
 import type { Env } from './env';
 import type { CorsHeaders } from './http';
-import { errorResponse, json } from './http';
+import { errorResponse, json, safeEqual } from './http';
 import { zapiszModeracje } from './moderation-actions';
 import { logEvent } from './observability';
 import { zapiszRaport } from './reports';
@@ -52,18 +52,6 @@ export async function postReport(
     duplikat: result.status === 'duplikat',
   };
   return json(response, result.status === 'duplikat' ? 200 : 201, cors);
-}
-
-async function safeEqual(provided: string, expected: string): Promise<boolean> {
-  const encoder = new TextEncoder();
-  const [providedHash, expectedHash] = await Promise.all([
-    crypto.subtle.digest('SHA-256', encoder.encode(provided)),
-    crypto.subtle.digest('SHA-256', encoder.encode(expected)),
-  ]);
-  const subtle = crypto.subtle as SubtleCrypto & {
-    timingSafeEqual(a: ArrayBuffer | ArrayBufferView, b: ArrayBuffer | ArrayBufferView): boolean;
-  };
-  return subtle.timingSafeEqual(providedHash, expectedHash);
 }
 
 async function authorizeAdmin(

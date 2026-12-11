@@ -5,8 +5,6 @@ import { printBanner } from '../../../lib/printBanner';
 
 export interface KondycjeState {
   hp: number; // 1-7 (1=barely alive, 7=excellent)
-  hpinfo: boolean; // notify when HP becomes full
-  hpinfoTimer: ReturnType<typeof setTimeout> | null;
   teamBadLastAlert: number; // timestamp for team alert cooldown
   hpColorStates?: ReadonlyArray<FormatStateSnapshot | undefined>;
 }
@@ -14,8 +12,6 @@ export interface KondycjeState {
 export function createKondycjeState(): KondycjeState {
   return {
     hp: 4,
-    hpinfo: false,
-    hpinfoTimer: null,
     teamBadLastAlert: 0,
   };
 }
@@ -330,17 +326,6 @@ export function setupKondycjeTriggers(api: PluginApi, state: KondycjeState): voi
       state.hp = hpLevel;
 
       const attackerCount = getAttackerCount(attackerRaw);
-
-      // Full HP notification (re-arms after 90 s)
-      if (hpLevel === 7 && state.hpinfo) {
-        state.hpinfo = false;
-        api.command.send('play_drums');
-        api.events.emit('notify', { text: 'Full HP!', time: 3_000 });
-        if (state.hpinfoTimer) clearTimeout(state.hpinfoTimer);
-        state.hpinfoTimer = setTimeout(() => {
-          state.hpinfo = true;
-        }, 90_000);
-      }
 
       if (attackerCount > 4) {
         printOverwhelmAlert(api, 'TY', attackerCount);

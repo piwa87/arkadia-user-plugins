@@ -5,7 +5,7 @@ import { registerTextAlias } from '../../../lib/registerTextAlias';
  * Register quick shortcuts for herb-related game interface commands.
  *
  * Zestawy (herb kits):
- * - `hp+` / `lec9`  → `/zestaw hp`
+ * - `lec9`          → `/zestaw hp`
  * - `mana+`         → `/zestaw mana`
  * - `st+` / `l2boost` → `/zestaw sterydy`
  * - `zm+` / `reg9`  → `/zestaw zm`
@@ -19,7 +19,6 @@ export function setupShortcutAliases(api: PluginApi): string[] {
   const ids: string[] = [];
 
   // Zestawy
-  ids.push(registerTextAlias(api, /^hp\+$/i, '/zestaw hp'));
   ids.push(registerTextAlias(api, /^lec9$/i, '/zestaw hp'));
   ids.push(registerTextAlias(api, /^mana\+$/i, '/zestaw mana'));
   ids.push(registerTextAlias(api, /^st\+$/i, '/zestaw sterydy'));

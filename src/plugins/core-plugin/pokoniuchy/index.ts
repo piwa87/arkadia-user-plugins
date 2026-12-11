@@ -5,11 +5,19 @@ import { createMapPreviewController } from '../../../lib/mapPreview';
 import { printOutputTable } from '../../../lib/outputTable';
 import { registerTokenGate } from '../../../lib/registerTokenGate';
 import { storage } from '../../../lib/storage';
+import {
+  IGNORED_VARIABLE_SHORTS,
+  POK_SHORTS,
+  VARIABLE_SHORT_SOURCE,
+  isWorldRebirthId,
+} from '../../../shared/pokoniuchy-api';
 import { runVid } from '../movement/movement_aliases';
+import { createPokSharing } from './sharing';
 import { createPokView, type PokView } from './view';
 
+export { POK_SHORTS };
 export const POK_TAG = 'pokoniuchy';
-export const POK_PLUGIN_VERSION = '1.1.2';
+export const POK_PLUGIN_VERSION = '1.2.0';
 export const POK_STORAGE_KEY = 'pokoniuchy:findings';
 export const POK_WORLD_REBIRTH_STORAGE_KEY = 'pokoniuchy:lastWorldRebirth';
 export const WORLD_REBIRTH_STORAGE_KEY = 'last_world_rebirth';
@@ -18,20 +26,6 @@ const ISSUES_URL = 'https://github.com/piwa87/arkadia-user-plugins/issues';
 const BUG_REPORT_URL = `${ISSUES_URL}/new?template=pokoniuchy_bug.yml&version=${POK_PLUGIN_VERSION}`;
 const FEATURE_REQUEST_URL = `${ISSUES_URL}/new?template=pokoniuchy_feature.yml&version=${POK_PLUGIN_VERSION}`;
 
-// Shorty widoczne w dostarczonej tabeli. Kolejne odmiany mozna dopisywac tutaj.
-export const POK_SHORTS = [
-  'Dluga grozna bestia',
-  'Galezowaty pokoniunkcyjny klabart',
-  'Omszala jadowita kergulena',
-  'Pokoniunkcyjny glazowy stwor',
-  'Potezna skrzydlata bestia',
-  'Rdzawofutra masywna mantikora',
-  'Wezowaty grozny stwor',
-] as const;
-
-const VARIABLE_CREATURE_NOUNS = ['endriaga', 'harpia', 'oszluzg', 'smok', 'widlogon', 'wipper', 'wiwerna'] as const;
-const IGNORED_VARIABLE_SHORTS = new Set(['kolczasta mloda wiwerna']);
-const VARIABLE_SHORT_SOURCE = `[A-Za-z]+ [A-Za-z]+ (?:${VARIABLE_CREATURE_NOUNS.join('|')})`;
 const EXACT_SHORT_SOURCE = POK_SHORTS.map(escapeRegex).join('|');
 const SHORT_SOURCE = `(?:${EXACT_SHORT_SOURCE}|^${VARIABLE_SHORT_SOURCE})`;
 const SHORT_SCAN_SOURCE = `(?:${EXACT_SHORT_SOURCE}|${VARIABLE_SHORT_SOURCE})`;
@@ -47,6 +41,7 @@ export interface PokFinding {
   areaId: number;
   areaName: string;
   slain?: boolean;
+  worldRebirth?: number;
 }
 
 export interface PokState {
@@ -68,7 +63,8 @@ function loadFindings(): PokFinding[] {
       typeof finding.short === 'string' &&
       Number.isInteger(finding.areaId) &&
       typeof finding.areaName === 'string' &&
-      (finding.slain === undefined || typeof finding.slain === 'boolean')
+      (finding.slain === undefined || typeof finding.slain === 'boolean') &&
+      (finding.worldRebirth === undefined || isWorldRebirthId(finding.worldRebirth))
     );
   });
   const shouldNormalizeWidlogon = validFindings.some((finding) => finding.short === 'Szybki agresywny wildogon');
@@ -103,6 +99,19 @@ function readWorldRebirth(): number | null {
   } catch {
     return null;
   }
+}
+
+function getWorldRebirthId(): number | null {
+  const timestamp = readWorldRebirth();
+  if (timestamp === null) return null;
+  // The client parses the game's date in the browser's timezone. Re-encode
+  // those calendar fields in UTC so players use the same ID across timezones.
+  const date = new Date(timestamp * 1_000);
+  const id = Date.UTC(
+    date.getFullYear(), date.getMonth(), date.getDate(),
+    date.getHours(), date.getMinutes(), date.getSeconds(),
+  ) / 1_000;
+  return isWorldRebirthId(id) ? id : null;
 }
 
 function loadKnownWorldRebirth(): number | null {
@@ -348,7 +357,7 @@ function printList(api: PluginApi, state: PokState, actions: ListActions): void 
   api.output.print(clearButton);
 }
 
-function printHelp(api: PluginApi): void {
+function printHelp(api: PluginApi, share: () => void): void {
   const commandColor = api.colors.fromHex('#7dd3fc');
   const borderColor = api.colors.fromHex('#4b5563');
   const rows = [
@@ -357,6 +366,7 @@ function printHelp(api: PluginApi): void {
     ['poko / poko_lista', 'pokaz zapisane stwory i odleglosci'],
     ['pokow', 'otworz okno zapisanych stworow'],
     ['poko_dodaj <opis>', 'dodaj dowolny wpis w biezacej lokacji'],
+    ['poko_dodaj <ID> <opis>', 'dodaj wpis pod wskazanym ID (spacje lub _ w opisie)'],
     ['poko_tu', 'odswiez opis stwora w biezacej lokacji'],
     ['poko_reset', 'usun wszystkie zapisane stwory'],
     ['poko_zglos', 'zglos blad lub pomysl na GitHubie'],
@@ -387,6 +397,17 @@ function printHelp(api: PluginApi): void {
     api.output.print(buffer);
   }
   printBorder('\u2500'.repeat(lineWidth));
+
+  const shareLine = new api.AnsiAwareBuffer('Nie bądź sknerą, podziel się znaleziskami! ');
+  shareLine.append('[Podziel się znaleziskami]', {
+    ...commandColor,
+    underline: true,
+    hyperlink: {
+      title: 'Wyślij zapisane znaleziska z bieżącej apokalipsy',
+      onClick: share,
+    },
+  });
+  api.output.print(shareLine);
 }
 
 function printReportMenu(api: PluginApi): void {
@@ -421,26 +442,46 @@ function printReportMenu(api: PluginApi): void {
   api.output.print(buffer);
 }
 
-function saveFinding(api: PluginApi, state: PokState, short: string, onSaved?: () => void): void {
-  const room = api.map.getRoom();
+function saveFinding(
+  api: PluginApi,
+  state: PokState,
+  short: string,
+  onSaved?: () => void,
+  roomId?: number,
+): void {
+  const room = roomId === undefined ? api.map.getRoom() : api.map.getRoomById(roomId);
   if (!room) {
-    api.output.print(`[poko] Znaleziono: ${short}, ale mapa nie zna biezacej lokacji.`);
+    api.output.print(roomId === undefined
+      ? `[poko] Znaleziono: ${short}, ale mapa nie zna biezacej lokacji.`
+      : `[poko] Mapa nie zna lokacji o ID ${roomId}.`);
     return;
   }
 
-  const duplicate = state.findings.some(
+  const index = state.findings.findIndex(
     (finding) => finding.roomId === room.id && finding.short.toLowerCase() === short.toLowerCase(),
   );
-  if (duplicate) return;
+  const worldRebirth = getWorldRebirthId() ?? undefined;
+  if (index !== -1) {
+    if (worldRebirth !== undefined && state.findings[index].worldRebirth !== worldRebirth) {
+      const next = [...state.findings];
+      next[index] = { ...next[index], worldRebirth };
+      storage.set(POK_STORAGE_KEY, next);
+      state.findings = next;
+      onSaved?.();
+    }
+    return;
+  }
 
   const finding: PokFinding = {
     roomId: room.id,
     short,
     areaId: room.area,
     areaName: getAreaName(api, room.area),
+    worldRebirth,
   };
-  state.findings.push(finding);
-  storage.set(POK_STORAGE_KEY, state.findings);
+  const next = [...state.findings, finding];
+  storage.set(POK_STORAGE_KEY, next);
+  state.findings = next;
   onSaved?.();
   api.output.print(`[poko] #${state.findings.length}: ${short} (${room.id}, ${finding.areaName})`);
 }
@@ -496,6 +537,14 @@ export function setupPok(api: PluginApi, triggerTag = POK_TAG): () => void {
     leadAndWalk,
     refresh: () => view?.refresh(),
   };
+  const sharing = createPokSharing({
+    api,
+    state,
+    storageKey: POK_STORAGE_KEY,
+    getWorldRebirth: getWorldRebirthId,
+    getAreaName: (areaId) => getAreaName(api, areaId),
+    refresh: listActions.refresh,
+  });
   view = createPokView({
     api,
     getRows: () => getOrderedFindings(api, state).map(({ finding, distance }) => ({
@@ -542,7 +591,9 @@ export function setupPok(api: PluginApi, triggerTag = POK_TAG): () => void {
     const previousShort = finding.short;
     const normalizedDescription = capitalizeFirst(description);
     const next = state.findings.map((candidate, index) => (
-      index === pending.findingIndex ? { ...candidate, short: normalizedDescription } : candidate
+      index === pending.findingIndex
+        ? { ...candidate, short: normalizedDescription, worldRebirth: getWorldRebirthId() ?? undefined }
+        : candidate
     ));
     try {
       storage.set(POK_STORAGE_KEY, next);
@@ -683,13 +734,22 @@ export function setupPok(api: PluginApi, triggerTag = POK_TAG): () => void {
   });
 
   api.aliases.register(/^poko_dodaj(?:\s+(.+))?$/i, (matches) => {
-    const short = matches?.[1]?.trim();
-    if (!short) {
-      api.output.print('[poko] Uzycie: poko_dodaj <opis>');
+    const input = matches?.[1]?.trim() ?? '';
+    const target = input.match(/^([+-]?\d+)(?:\s+(.+))?$/);
+    const description = target ? (target[2] ?? '').replace(/_+/g, ' ').trim() : input;
+    if (!description) {
+      api.output.print('[poko] Uzycie: poko_dodaj <opis> lub poko_dodaj <ID> <opis>');
       return true;
     }
 
-    saveFinding(api, state, short, () => view?.refresh());
+    const roomId = target ? Number(target[1]) : undefined;
+    if (roomId !== undefined && (!Number.isSafeInteger(roomId) || roomId <= 0)) {
+      api.output.print('[poko] ID lokacji musi byc dodatnia liczba calkowita.');
+      return true;
+    }
+
+    const short = target && description === description.toUpperCase() ? description.toLowerCase() : description;
+    saveFinding(api, state, short, () => view?.refresh(), roomId);
     return true;
   });
 
@@ -737,11 +797,17 @@ export function setupPok(api: PluginApi, triggerTag = POK_TAG): () => void {
   });
 
   api.aliases.register(/^poko_help$/i, () => {
-    printHelp(api);
+    printHelp(api, () => void sharing.share());
+    return true;
+  });
+
+  api.aliases.register(/^poko_pobierz$/i, () => {
+    void sharing.openImport();
     return true;
   });
 
   return () => {
+    sharing.stop();
     mapPreview.dispose();
     if (leadAndWalkTimer !== null) clearTimeout(leadAndWalkTimer);
     if (worldRebirthCheckTimer !== null) clearTimeout(worldRebirthCheckTimer);

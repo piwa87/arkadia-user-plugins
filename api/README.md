@@ -96,6 +96,20 @@ The Worker prints its URL (e.g. `https://rkg-wall.<you>.workers.dev`). Put that 
 `WALL` in `src/plugins/rkg-plugin/wall-client.ts` and rebuild the plugin. A
 custom domain can be attached in the Cloudflare dashboard.
 
+## Pokoniuchy
+
+POKO uses the same Worker and D1 binding as the ranking. The
+`0006_pokoniuchy.sql` migration adds a separate table keyed by world rebirth,
+room ID and creature type. Before deploying the new Worker, set the
+`POKO_IMPORT_KEY` secret with `yarn wrangler secret put POKO_IMPORT_KEY`.
+Use an independent, randomly generated key made of printable ASCII characters.
+The plugin asks for the key in a password field opened by `poko_pobierz`.
+
+`POST /api/pokoniuchy` accepts a one-time share with a rebirth ID and a list
+of room IDs and recognized creature descriptions. `GET /api/pokoniuchy`
+requires the `worldRebirth` query parameter and the `X-Poko-Key` header.
+The read key is independent of the ranking moderation secret.
+
 ## API
 
 | Method | Path | Body | Result |

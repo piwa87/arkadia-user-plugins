@@ -61,7 +61,7 @@ describe('token-gated small trigger modules', () => {
       mock,
       'Odpadasz od sciany i lecisz w dol, jednak dzieki niewielkiej wysokosci udaje ci sie zgrabnie wyladowac na ziemi.',
     );
-    expect(failed!.text.startsWith('   ZLE   ')).toBe(true);
+    expect(failed!.text.startsWith('   bad   ')).toBe(true);
     expect(failed!.color).toHaveBeenCalledWith(
       [0, 'Odpadasz od sciany i lecisz w dol, jednak dzieki niewielkiej wysokosci udaje ci sie zgrabnie wyladowac na ziemi.'.length],
       {

@@ -5,6 +5,12 @@ w katalogu zawartosc sekcji odpowiadajacej wersji taga.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
+- Dodano przycisk jednorazowego udostępniania znalezisk z bieżącej apokalipsy w `poko_help`.
+- Dodano scalanie wspólnych znalezisk z lokalną listą za pomocą klucza dostępu.
+- Dodano `poko_dodaj <ID> <opis>` do zapisywania opisów w dowolnej lokacji znanej mapie.
+
 ## [1.1.2] - 2026-09-26
 
 - Dodano konkretnego pokoniucha `Dluga grozna bestia`.

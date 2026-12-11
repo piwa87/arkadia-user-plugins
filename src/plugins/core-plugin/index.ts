@@ -223,7 +223,7 @@ export async function init(api: PluginApi): Promise<PluginInfo> {
   setupEventTriggers(api, karczma.onEatingLimit);
   setupKeyboardBindings(api);
   setCenterCommand('c1');
-  setupKondycjeAliases(api, kondycjeState);
+  setupKondycjeAliases(api);
   setupKondycjeTriggers(api, kondycjeState);
   cleanupHpBar = setupHpBar(api);
   cleanupMorze = setupMorze(api);
@@ -290,7 +290,7 @@ export async function init(api: PluginApi): Promise<PluginInfo> {
 
   const info: PluginInfo = {
     name: 'Core Plugin',
-    version: '0.3.1',
+    version: '0.4.0',
     author: 'vonhookin',
     description: 'Wszystko wazne, yo!',
   };
