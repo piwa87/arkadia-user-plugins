@@ -13,6 +13,7 @@ export function setupJensDobywanie(api: PluginApi, state: DobywanieState): void 
   const drawSword = (): void => {
     state.drawn = true;
     api.command.send('gzdobadz demonstracyjnie');
+    api.command.send('dobadz miecza');
   };
 
   const drawCurrent = (): void => {

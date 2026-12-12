@@ -34,7 +34,7 @@ describe('Jens weapon loadouts', () => {
     storage.set('dobywanie_weapon', 'topor');
     const { run, send } = setup();
     run('dob');
-    expect(send.mock.calls).toEqual([['gzdobadz demonstracyjnie']]);
+    expect(send.mock.calls).toEqual([['gzdobadz demonstracyjnie'], ['dobadz miecza']]);
   });
 
   it('selects and persists both loadouts without drawing immediately', () => {
@@ -48,17 +48,18 @@ describe('Jens weapon loadouts', () => {
       ['wyj tarcze'],
       ['zaloz tarcze'],
       ['gzdobadz demonstracyjnie'],
+      ['dobadz miecza'],
     ]);
 
     reloaded.send.mockClear();
     reloaded.run('dob1');
     expect(reloaded.send).not.toHaveBeenCalled();
     reloaded.run('dob');
-    expect(reloaded.send.mock.calls).toEqual([['gzdobadz demonstracyjnie']]);
+    expect(reloaded.send.mock.calls).toEqual([['gzdobadz demonstracyjnie'], ['dobadz miecza']]);
 
     const swordOnly = setup();
     swordOnly.run('dob');
-    expect(swordOnly.send.mock.calls).toEqual([['gzdobadz demonstracyjnie']]);
+    expect(swordOnly.send.mock.calls).toEqual([['gzdobadz demonstracyjnie'], ['dobadz miecza']]);
   });
 
   it('draws the selected loadout before an attack after opu', () => {
@@ -77,6 +78,7 @@ describe('Jens weapon loadouts', () => {
       ['wyj tarcze'],
       ['zaloz tarcze'],
       ['gzdobadz demonstracyjnie'],
+      ['dobadz miecza'],
       ['zabij cel'],
     ]);
   });

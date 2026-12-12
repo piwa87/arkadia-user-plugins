@@ -1,7 +1,7 @@
 import type { PluginApi } from '@arkadia/plugin-types';
-import { setupWornContainerAliases } from '../worn_container';
+import { setupWornContainerAliases } from './worn_container';
 
-/** Worn-backpack (plecak) aliases for gertruda. Returns a cleanup function. */
+/** Worn-backpack aliases shared by Jens and Gertruda. */
 export function setupPlecakAliases(api: PluginApi): () => void {
   return setupWornContainerAliases(api, {
     acc: 'zalozony plecak',

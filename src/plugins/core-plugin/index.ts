@@ -23,7 +23,6 @@ import {
   setupJensMisc,
   setupJensOcenaSprzetu,
   setupPalenie,
-  setupTorbaAliases,
   setupGertrudaEmotes,
   setupGertrudaDobywanie,
   setupGertrudaMoby,
@@ -165,8 +164,7 @@ let cleanupWalker: (() => void) | null = null;
 let cleanupZiola: (() => void) | null = null;
 let cleanupHpBar: (() => void) | null = null;
 let cleanupCharName: (() => void) | null = null;
-let cleanupTorba: (() => void) | null = null;
-let cleanupPlecak: (() => void) | null = null;
+let cleanupWornContainer: (() => void) | null = null;
 let cleanupLocationTriggers: (() => void) | null = null;
 let cleanupLocationCommands: (() => void) | null = null;
 let cleanupDoo: (() => void) | null = null;
@@ -274,16 +272,16 @@ export async function init(api: PluginApi): Promise<PluginInfo> {
       setupJensMisc(api);
       setupJensOcenaSprzetu(api);
       cleanupPalenie = setupPalenie(api);
-      cleanupTorba = setupTorbaAliases(api);
+      cleanupWornContainer = setupPlecakAliases(api);
     } else if (name === 'gertruda') {
       setupGertrudaEmotes(api);
       setupGertrudaDobywanie(api, dobywanieState);
       setupGertrudaMoby(api);
       cleanupZiizc = setupGertrudaZiizc(api);
-      cleanupPlecak = setupPlecakAliases(api);
+      cleanupWornContainer = setupPlecakAliases(api);
     } else if (name === 'karakson') {
       setupKaraksonDobywanie(api, dobywanieState);
-      cleanupPlecak = setupSakwaAliases(api);
+      cleanupWornContainer = setupSakwaAliases(api);
     }
     api.output.print(`[Core Plugin] character: ${name}`);
   });
@@ -335,10 +333,8 @@ export async function destroy(): Promise<void> {
   cleanupHpBar = null;
   cleanupCharName?.();
   cleanupCharName = null;
-  cleanupTorba?.();
-  cleanupTorba = null;
-  cleanupPlecak?.();
-  cleanupPlecak = null;
+  cleanupWornContainer?.();
+  cleanupWornContainer = null;
   cleanupLocationTriggers?.();
   cleanupLocationTriggers = null;
   cleanupLocationCommands?.();

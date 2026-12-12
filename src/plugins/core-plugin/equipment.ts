@@ -3,8 +3,7 @@ import { registerTextAlias } from '../../lib/registerTextAlias';
 import { setupRoomContainers } from './room_containers';
 
 export function setupEquipmentAliases(api: PluginApi): void {
-  // NOTE: worn-container aliases (napt/obb/ot/wlz/wyj/zt) are character-specific
-  // and live in worn_container.ts (jens -> torba, gertruda -> plecak).
+  // Character-specific worn-container aliases live in worn_container.ts.
 
   // #region pj/we/wl — room-scoped container aliases (open + look/take/put)
   setupRoomContainers(api);

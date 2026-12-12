@@ -1,18 +1,17 @@
 import type { PluginApi } from '@arkadia/plugin-types';
 import { registerTextAlias } from '../../lib/registerTextAlias';
 
-/** Polish grammatical forms of a worn container (bag/backpack). */
+/** Polish grammatical forms of a worn container. */
 export interface WornContainerForms {
-  /** Accusative — e.g. 'zalozona torbe', 'zalozony plecak'. */
+  /** Accusative — e.g. 'zalozony plecak'. */
   acc: string;
-  /** Genitive — e.g. 'zalozonej torby', 'zalozonego plecaka'. */
+  /** Genitive — e.g. 'zalozonego plecaka'. */
   gen: string;
 }
 
 /**
  * Register the worn-container aliases (napt/obb/ot/wlz/wyj/zt) for a given
- * container's grammatical forms. Used per-character: jens -> torba (bag),
- * gertruda -> plecak (backpack). Returns a cleanup function.
+ * container's grammatical forms. Returns a cleanup function.
  */
 export function setupWornContainerAliases(api: PluginApi, forms: WornContainerForms): () => void {
   const { acc, gen } = forms;
