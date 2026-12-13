@@ -48,7 +48,7 @@ describe('client walker shortcuts', () => {
     expect(vi.mocked(mock.api.command.send).mock.calls.map(([command]) => command)).toEqual([
       '/walk 1',
       '/prowadz 22759',
-      '/idz 22759 0.5',
+      '/idz 22759 2',
     ]);
     cleanup();
   });
@@ -263,18 +263,18 @@ describe('client walker shortcuts', () => {
     expect(vi.mocked(mock.api.command.send).mock.calls.map(([command]) => command)).toEqual([
       '/walk 1',
       '/prowadz 22759',
-      '/idz 22759 0.5',
+      '/idz 22759 2',
     ]);
 
-    (mock.api.events as any).emit('walker.update', { active: true, paused: false, path: [], currentIndex: 0, target: 22759, delay: 0.5 });
+    (mock.api.events as any).emit('walker.update', { active: true, paused: false, path: [], currentIndex: 0, target: 22759, delay: 2 });
     currentRoomId = 22759;
-    (mock.api.events as any).emit('walker.update', { active: false, paused: false, path: [], currentIndex: 0, target: null, delay: 0.5 });
+    (mock.api.events as any).emit('walker.update', { active: false, paused: false, path: [], currentIndex: 0, target: null, delay: 2 });
     await vi.advanceTimersByTimeAsync(400);
 
     expect(vi.mocked(mock.api.command.send).mock.calls.map(([command]) => command)).toEqual([
       '/walk 1',
       '/prowadz 22759',
-      '/idz 22759 0.5',
+      '/idz 22759 2',
       '/walk 0',
     ]);
     cleanup();
@@ -294,7 +294,7 @@ describe('client walker shortcuts', () => {
     expect(vi.mocked(mock.api.command.send).mock.calls.map(([command]) => command)).toEqual([
       '/walk 1',
       '/prowadz 13192',
-      '/idz 13192 0.5',
+      '/idz 13192 2',
     ]);
     cleanup();
   });
@@ -313,7 +313,7 @@ describe('client walker shortcuts', () => {
     expect(vi.mocked(mock.api.command.send).mock.calls.map(([command]) => command)).toEqual([
       '/walk 1',
       '/prowadz 13112',
-      '/idz 13112 0.5',
+      '/idz 13112 2',
     ]);
     cleanup();
   });
@@ -331,14 +331,14 @@ describe('client walker shortcuts', () => {
     mock.api.gmcp.get = vi.fn(() => ({ char: { info: { name: 'Jens' } } }));
 
     const cleanup = setupWalker(mock.api);
-    expect(mock.commandHooks[0].callback('wk home')).toBeNull();
+    expect(mock.commandHooks[0].callback('wk home 0,75')).toBeNull();
     expect(mock.commandHooks[0].callback('wk b')).toBeNull();
     expect(vi.mocked(mock.api.command.send).mock.calls.map(([command]) => command)).toEqual([
       '/walk 1',
       '/prowadz 22759',
-      '/idz 22759 0.5',
+      '/idz 22759 0.75',
       '/prowadz 15922',
-      '/idz 15922 0.5',
+      '/idz 15922 2',
     ]);
     cleanup();
   });
@@ -367,7 +367,7 @@ describe('client walker shortcuts', () => {
     expect(vi.mocked(mock.api.command.send).mock.calls.map(([command]) => command)).toEqual([
       '/walk 1',
       '/prowadz 99',
-      '/idz 99 0.5',
+      '/idz 99 2',
       '/walk 0',
       '/idz 100 2',
     ]);
@@ -385,7 +385,12 @@ describe('client walker shortcuts', () => {
     expect(mock.api.command.send).toHaveBeenLastCalledWith('/walk 0');
   });
 
-  it('starts the normal client walker outside Ziemie Czaszki', async () => {
+  it.each([
+    ['wk home', '2'],
+    ['wk home !', '2'],
+    ['wk home 1.25', '1.25'],
+    ['wk home 3', '3'],
+  ])('starts the normal client walker for %s outside Ziemie Czaszki', (command, delay) => {
     const room = { id: 1, area: 7, name: 'outside', x: 0, y: 0, z: 0, exits: {} } as any;
     stubLocalStorage({
       shortcuts: JSON.stringify([{ key: 'home', id: 22759, label: 'Pokoik w Kle' }]),
@@ -396,11 +401,10 @@ describe('client walker shortcuts', () => {
     mock.api.gmcp.get = vi.fn(() => ({ char: { info: { name: 'Jens' } } }));
     const cleanup = setupWalker(mock.api);
 
-    expect(mock.commandHooks[0].callback('wk home')).toBeNull();
+    expect(mock.commandHooks[0].callback(command)).toBeNull();
     expect(vi.mocked(mock.api.command.send).mock.calls.map(([command]) => command)).toEqual([
-      '/idz 22759 2',
+      `/idz 22759 ${delay}`,
     ]);
-    await Promise.resolve();
     cleanup();
   });
 

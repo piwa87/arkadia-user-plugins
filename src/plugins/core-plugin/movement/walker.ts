@@ -146,6 +146,7 @@ export const WALKER_ROUTE_START_EVENT = 'walkerRoute.start';
 export const WALKER_ROUTE_ARRIVED_EVENT = 'walkerRoute.arrived';
 const WALKER_SETTLE_MS = 400;
 const WALKER_MAX_RETRIES = 3;
+const DEFAULT_WALKER_DELAY = '2';
 
 interface LocationShortcut {
   key: string;
@@ -384,7 +385,7 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
   // (started from walkToShortcut) reaches its destination.
   let builtInWalkerActive = false;
   let routeTargetId: number | null = null;
-  let routeDelay = 2;
+  let routeDelay = DEFAULT_WALKER_DELAY;
   let routeRetries = 0;
   let reportRouteArrival = false;
   let routeConfirmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -463,20 +464,19 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
   (api.events as any).on('walker.stop', onWalkerStop);
 
   // ZC/Pustkowia routes use the client walker with alt-exit search.
-  const walkToShortcut = (shortcut: LocationShortcut, _startAutomatically = false) => {
+  const walkToShortcut = (shortcut: LocationShortcut, delay?: string) => {
     clearRouteTimer();
     routeTargetId = shortcut.id;
     routeRetries = 0;
     reportRouteArrival = false;
-    if (isInAltExitArea(api)) {
-      routeDelay = 0.5;
+    const useAltExits = isInAltExitArea(api);
+    routeDelay = delay ?? (useAltExits ? '0.5' : DEFAULT_WALKER_DELAY);
+    if (useAltExits) {
       ensureAltExitWalkMode();
       void api.command.send(`/prowadz ${shortcut.id}`);
-      void api.command.send(`/idz ${shortcut.id} ${routeDelay}`);
-      return;
+    } else {
+      turnOffAltExitMode();
     }
-    turnOffAltExitMode();
-    routeDelay = 2;
     void api.command.send(`/idz ${shortcut.id} ${routeDelay}`);
   };
 
@@ -494,7 +494,7 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
       (api.events as any).emit(WALKER_ROUTE_ARRIVED_EVENT, { roomId: target });
       return;
     }
-    walkToShortcut({ key: '', id: target, label: '' }, true);
+    walkToShortcut({ key: '', id: target, label: '' });
     reportRouteArrival = true;
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -709,25 +709,14 @@ function setupZcAndShortcutWalker(api: PluginApi): { cleanup: () => void; hasPen
       return null;
     }
 
-    const autoWalkMatch = trimmed.match(/^wk\s+(\S+)\s+!$/i);
-    if (autoWalkMatch) {
-      const shortcut = getLocationShortcut(api, autoWalkMatch[1]);
-      if (!shortcut) {
-        printWalkerFeedback(api, `[walker] nieznany skrot: ${autoWalkMatch[1]}`);
-        return null;
-      }
-      walkToShortcut(shortcut, true);
-      return null;
-    }
-
-    const walkMatch = trimmed.match(/^wk\s+(\S+)$/i);
+    const walkMatch = trimmed.match(/^wk\s+(\S+)(?:\s+(?:!|([0-9]+(?:[.,][0-9]{1,2})?)))?$/i);
     if (walkMatch) {
       const shortcut = getLocationShortcut(api, walkMatch[1]);
       if (!shortcut) {
         printWalkerFeedback(api, `[walker] nieznany skrot: ${walkMatch[1]}`);
         return null;
       }
-      walkToShortcut(shortcut);
+      walkToShortcut(shortcut, walkMatch[2]?.replace(',', '.') ?? DEFAULT_WALKER_DELAY);
       return null;
     }
 

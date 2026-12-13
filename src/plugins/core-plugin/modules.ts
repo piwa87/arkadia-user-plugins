@@ -8,6 +8,7 @@ export { setupColEkwipunek } from './colors/col_ekwipunek';
 export { setupColEventy } from './colors/col_eventy';
 export { setupColMovements } from './colors/col_movements';
 export { setupDebugAliases } from './debug';
+export { setupDobywanieFeedback } from './dobywanie/feedback';
 export { createDobywanieState } from './dobywanie/state';
 export { setupDooAliases } from './doo';
 export { setupEquipmentAliases } from './equipment';

@@ -11,6 +11,7 @@ import {
   setupColMovements,
   setupDebugAliases,
   createDobywanieState,
+  setupDobywanieFeedback,
   setupDooAliases,
   setupEquipmentAliases,
   setupBattleAliases,
@@ -108,6 +109,7 @@ const TRIGGER_TAGS = [
   'colCialo',
   'colEkwipunek',
   'colEventy',
+  'dobywanieFeedback',
   'colMovements',
   'col_ziola',
   'dylizansy',
@@ -203,6 +205,7 @@ export async function init(api: PluginApi): Promise<PluginInfo> {
   setupColCialo(api);
   setupColEkwipunek(api);
   setupColEventy(api);
+  setupDobywanieFeedback(api);
   setupColMovements(api);
   setupCombatAliases(api, targets, ORDINALS, updateFooter);
   setupDebugAliases(api);
