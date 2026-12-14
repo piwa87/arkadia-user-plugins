@@ -1,3 +1,4 @@
+import { getCompactOutputColumns } from '../../../lib/compactOutput';
 import type { PluginApi, AnsiAwareBuffer, FormatStateSnapshot } from '@arkadia/plugin-types';
 import { getAnsiFormatState } from '../../../lib/colors/my-ansi-colors';
 import { col0, col3, col4, col6, col9 } from '../../../lib/colors/my-colors';
@@ -108,6 +109,22 @@ function getAttackerCount(raw: string): number {
 // Line builders
 // ---------------------------------------------------------------------------
 
+function buildCompactLine(
+  api: PluginApi,
+  name: string,
+  hpText: string,
+  hpColor: FormatStateSnapshot | undefined,
+  player = false,
+): AnsiAwareBuffer {
+  const buf = new api.AnsiAwareBuffer();
+  const base = api.colors.fromHex(col0);
+  buf.append('   [', base);
+  buf.append(hpText.padStart(20), hpColor);
+  buf.append('] ', base);
+  buf.append(name, player ? api.colors.fromHex(col9) : undefined);
+  return buf;
+}
+
 /**
  * Builds the substitution line for a non-player character.
  *
@@ -131,10 +148,13 @@ function buildOtherLine(
   attackerCount: number,
   hpColors: ReadonlyArray<FormatStateSnapshot | undefined>,
 ): AnsiAwareBuffer {
-  const buf = new api.AnsiAwareBuffer();
   const hpText = (hpBase + hpSuffix).toLowerCase();
   const hpColor = hpColors[hpLevel - 1];
   const bindLabel = isParty && bindIdx >= 0 ? BIND_LABELS[bindIdx] : null;
+  if (getCompactOutputColumns() !== null) {
+    return buildCompactLine(api, charName, hpText, hpColor);
+  }
+  const buf = new api.AnsiAwareBuffer();
   const colorBase = api.colors.fromHex(col0);
   const colorBind = api.colors.fromHex(col3); // %ansi(3) — bind labels
   const colorCntLeft = api.colors.fromHex(isParty ? col6 : col4); // red (party) / green (enemy)
@@ -205,9 +225,12 @@ function buildPlayerLine(
   attackerCount: number,
   hpColors: ReadonlyArray<FormatStateSnapshot | undefined>,
 ): AnsiAwareBuffer {
-  const buf = new api.AnsiAwareBuffer();
   const hpText = (hpBase + hpSuffix).toLowerCase();
   const hpColor = hpColors[hpLevel - 1];
+  if (getCompactOutputColumns() !== null) {
+    return buildCompactLine(api, 'JA', hpText, hpColor, true);
+  }
+  const buf = new api.AnsiAwareBuffer();
   const colorBase = api.colors.fromHex(col0);
   const colorRZ = api.colors.fromHex(col3); // %ansi(3) — bind label
   const colorJA = api.colors.fromHex(col9);
