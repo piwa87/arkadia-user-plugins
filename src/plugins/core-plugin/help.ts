@@ -266,6 +266,7 @@ export function setupHelpAliases(api: PluginApi): void {
       { cmd: 'poko_dodaj <opis>', desc: 'save any description at the current location' },
       { cmd: 'poko_dodaj <ID> <opis>', desc: 'save a description at the specified map location' },
       { cmd: 'poko_tu', desc: 'refresh the creature description at this location' },
+      { cmd: 'poko_status', desc: 'check for findings shared by other players' },
       { cmd: 'poko_reset', desc: 'remove all saved creatures' },
       { cmd: 'poko_zglos', desc: 'report a Pokoniuchy bug or idea on GitHub' },
       { cmd: 'poko_help', desc: 'show Pokoniuchy commands and list controls' },

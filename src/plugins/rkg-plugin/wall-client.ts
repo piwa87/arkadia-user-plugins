@@ -17,14 +17,14 @@ export interface WallClient {
 }
 
 /** Transport and anonymous installation identity shared by publishing and votes. */
-export function createWallClient(): WallClient {
+export function createWallClient(installationKey = KL_GLOSUJACY): WallClient {
   const active = new Set<AbortController>();
 
   function voterId(): string {
-    let id = storage.get<string>(KL_GLOSUJACY);
+    let id = storage.get<string>(installationKey);
     if (!id) {
       id = crypto.randomUUID();
-      storage.set(KL_GLOSUJACY, id);
+      storage.set(installationKey, id);
     }
     return id;
   }

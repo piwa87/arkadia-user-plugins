@@ -75,3 +75,9 @@ CREATE TABLE IF NOT EXISTS pokoniuchy (
   short         TEXT NOT NULL,
   PRIMARY KEY (world_rebirth, room_id, creature_id)
 );
+
+CREATE TABLE IF NOT EXISTS pokoniuchy_uploads (
+  world_rebirth   INTEGER NOT NULL,
+  installation_id TEXT NOT NULL,
+  PRIMARY KEY (world_rebirth, installation_id)
+);

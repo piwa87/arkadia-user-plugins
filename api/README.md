@@ -110,6 +110,15 @@ of room IDs and recognized creature descriptions. `GET /api/pokoniuchy`
 requires the `worldRebirth` query parameter and the `X-Poko-Key` header.
 The read key is independent of the ranking moderation secret.
 
+`GET /api/pokoniuchy/status?worldRebirth=...` requires the anonymous
+`X-Poko-Client` installation ID and reports whether another installation
+uploaded findings for that rebirth. Clients also send this header on upload.
+Older uploads remain visible as unattributed. The status exposes no creature
+descriptions, locations, or installation IDs.
+
+The API accepts rebirths up to 30 days old. Each successful upload prunes
+expired findings and uploader markers. The cutoff uses the server clock.
+
 ## API
 
 | Method | Path | Body | Result |

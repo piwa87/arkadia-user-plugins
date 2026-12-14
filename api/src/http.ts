@@ -1,5 +1,5 @@
 import type { StatusLimitu } from '../../src/shared/rkg-api';
-import { POK_IMPORT_KEY_HEADER } from '../../src/shared/pokoniuchy-api';
+import { POK_CLIENT_HEADER, POK_IMPORT_KEY_HEADER } from '../../src/shared/pokoniuchy-api';
 import type { Env } from './env';
 
 export type CorsHeaders = Record<string, string>;
@@ -14,7 +14,7 @@ export function corsHeaders(req: Request, env: Env): CorsHeaders {
   if (origin && allowed.includes(origin)) {
     headers['Access-Control-Allow-Origin'] = origin;
     headers['Access-Control-Allow-Methods'] = 'GET,POST,OPTIONS';
-    headers['Access-Control-Allow-Headers'] = `Content-Type,X-RKG-Admin,${POK_IMPORT_KEY_HEADER}`;
+    headers['Access-Control-Allow-Headers'] = `Content-Type,X-RKG-Admin,${POK_IMPORT_KEY_HEADER},${POK_CLIENT_HEADER}`;
     headers['Access-Control-Max-Age'] = '86400';
   }
   return headers;

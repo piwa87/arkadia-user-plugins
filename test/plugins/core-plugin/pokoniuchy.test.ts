@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { storage } from '../../../src/lib/storage';
-import { POK_CLOUD_PATH, POK_IMPORT_KEY_HEADER } from '../../../src/shared/pokoniuchy-api';
+import { POK_CLIENT_HEADER, POK_CLOUD_PATH, POK_IMPORT_KEY_HEADER, POK_STATUS_PATH } from '../../../src/shared/pokoniuchy-api';
 import {
   POK_SHORTS,
   POK_PLUGIN_VERSION,
@@ -103,15 +103,20 @@ describe('pokoniuchy', () => {
     expect(mock.api.output.print).not.toHaveBeenCalledWith(expect.stringContaining('Swiat odrodzil sie'));
   });
 
-  it('warns once when saved findings come from an earlier world rebirth', () => {
+  it('removes earlier findings once and keeps findings from the current rebirth', () => {
+    const timestamp = new Date(2026, 8, 15, 14, 13, 2).getTime() / 1000;
+    const worldRebirth = Date.UTC(2026, 8, 15, 14, 13, 2) / 1000;
+    const current = {
+      roomId: 23500, short: 'Okropna kudlata harpia', areaId: 9, areaName: 'Wschodni Mahakam', worldRebirth,
+    };
     storage.set<PokFinding[]>(POK_STORAGE_KEY, [{
       roomId: 22259,
       short: 'Grozna wezowata wiwerna',
       areaId: 9,
       areaName: 'Wschodni Mahakam',
-    }]);
-    storage.set(POK_WORLD_REBIRTH_STORAGE_KEY, 1788264782);
-    localStorage.setItem(WORLD_REBIRTH_STORAGE_KEY, '1789474382');
+    }, { ...current, roomId: 22260, worldRebirth: worldRebirth - 1000 }, current]);
+    storage.set(POK_WORLD_REBIRTH_STORAGE_KEY, timestamp - 1000);
+    localStorage.setItem(WORLD_REBIRTH_STORAGE_KEY, String(timestamp));
     const mock = createMockApi();
 
     setupPok(mock.api);
@@ -119,9 +124,10 @@ describe('pokoniuchy', () => {
 
     expect(mock.api.output.print).toHaveBeenCalledTimes(1);
     expect(mock.api.output.print).toHaveBeenCalledWith(expect.stringContaining(
-      'Zapisane lokacje pokoniuchow moga byc nieaktualne',
+      'Usunięto wpisy ze starszej apokalipsy: 2',
     ));
-    expect(storage.get(POK_WORLD_REBIRTH_STORAGE_KEY)).toBe(1789474382);
+    expect(storage.get(POK_WORLD_REBIRTH_STORAGE_KEY)).toBe(timestamp);
+    expect(storage.get(POK_STORAGE_KEY)).toEqual([current]);
   });
 
   it('detects a world rebirth reported by the system command after setup', async () => {
@@ -142,7 +148,7 @@ describe('pokoniuchy', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(mock.api.output.print).toHaveBeenCalledWith(expect.stringContaining(
-      'Zapisane lokacje pokoniuchow moga byc nieaktualne',
+      'Usunięto wpisy ze starszej apokalipsy: 1',
     ));
     expect(storage.get(POK_WORLD_REBIRTH_STORAGE_KEY)).toBe(1789474382);
   });
@@ -161,6 +167,7 @@ describe('pokoniuchy', () => {
     expect(output).toContain('pokow');
     expect(output).toContain('poko_dodaj <opis>');
     expect(output).toContain('poko_dodaj <ID> <opis>');
+    expect(output).toContain('poko_status');
     expect(output).toContain('poko_reset');
     expect(output).toContain('poko_zglos');
     expect(output).toContain('ID lokacji');
@@ -200,10 +207,36 @@ describe('pokoniuchy', () => {
     const [url, init] = fetch.mock.calls[0];
     expect(url).toContain(POK_CLOUD_PATH);
     expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get(POK_CLIENT_HEADER)).toBe(storage.get('pokoniuchy:installationId'));
     expect(JSON.parse(String(init?.body))).toEqual({
       worldRebirth,
       findings: [{ roomId: 20, short: 'Stara wielka wiwerna' }],
     });
+  });
+
+  it.each([
+    [true, false, 'Inni użytkownicy udostępnili znaleziska'],
+    [false, true, 'ich autorstwo jest nieznane'],
+    [false, false, 'Brak znalezisk od innych użytkowników'],
+  ])('reports sharing availability without a download key (%s, %s)', async (hasOtherUploads, hasUnattributedUploads, message) => {
+    const worldRebirth = Date.UTC(2026, 8, 15, 14, 13, 2) / 1000;
+    localStorage.setItem(WORLD_REBIRTH_STORAGE_KEY, String(new Date(2026, 8, 15, 14, 13, 2).getTime() / 1000));
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({
+      worldRebirth, hasOtherUploads, hasUnattributedUploads,
+    }));
+    vi.stubGlobal('fetch', fetch);
+    const mock = createMockApi();
+    setupPok(mock.api);
+
+    runAlias(mock.aliases, 'poko_status');
+
+    await vi.waitFor(() => expect(mock.api.output.print).toHaveBeenCalledWith(expect.stringContaining(message)));
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toContain(`${POK_STATUS_PATH}?worldRebirth=${worldRebirth}`);
+    const headers = new Headers(init?.headers);
+    expect(headers.get(POK_CLIENT_HEADER)).toBe(storage.get('pokoniuchy:installationId'));
+    expect(headers.has(POK_IMPORT_KEY_HEADER)).toBe(false);
+    expect(storage.get(POK_STORAGE_KEY)).toBeNull();
   });
 
   it('uses a masked key field and merges only missing creature locations into the local list', async () => {

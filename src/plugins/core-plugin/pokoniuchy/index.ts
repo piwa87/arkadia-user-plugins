@@ -17,7 +17,7 @@ import { createPokView, type PokView } from './view';
 
 export { POK_SHORTS };
 export const POK_TAG = 'pokoniuchy';
-export const POK_PLUGIN_VERSION = '1.2.0';
+export const POK_PLUGIN_VERSION = '1.3.0';
 export const POK_STORAGE_KEY = 'pokoniuchy:findings';
 export const POK_WORLD_REBIRTH_STORAGE_KEY = 'pokoniuchy:lastWorldRebirth';
 export const WORLD_REBIRTH_STORAGE_KEY = 'last_world_rebirth';
@@ -101,8 +101,7 @@ function readWorldRebirth(): number | null {
   }
 }
 
-function getWorldRebirthId(): number | null {
-  const timestamp = readWorldRebirth();
+function getWorldRebirthId(timestamp = readWorldRebirth()): number | null {
   if (timestamp === null) return null;
   // The client parses the game's date in the browser's timezone. Re-encode
   // those calendar fields in UTC so players use the same ID across timezones.
@@ -368,6 +367,7 @@ function printHelp(api: PluginApi, share: () => void): void {
     ['poko_dodaj <opis>', 'dodaj dowolny wpis w biezacej lokacji'],
     ['poko_dodaj <ID> <opis>', 'dodaj wpis pod wskazanym ID (spacje lub _ w opisie)'],
     ['poko_tu', 'odswiez opis stwora w biezacej lokacji'],
+    ['poko_status', 'sprawdz, czy inni udostepnili znaleziska'],
     ['poko_reset', 'usun wszystkie zapisane stwory'],
     ['poko_zglos', 'zglos blad lub pomysl na GitHubie'],
     ['poko_help', 'pokaz ten help'],
@@ -499,27 +499,6 @@ export function setupPok(api: PluginApi, triggerTag = POK_TAG): () => void {
   let viewMoveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   let knownWorldRebirth = loadKnownWorldRebirth();
 
-  const checkWorldRebirth = () => {
-    const currentWorldRebirth = readWorldRebirth();
-    if (currentWorldRebirth === null || currentWorldRebirth === knownWorldRebirth) return;
-
-    if (knownWorldRebirth !== null && state.findings.length > 0) {
-      api.output.print(
-        '[poko] UWAGA: Swiat odrodzil sie od ostatniego uruchomienia. '
-        + 'Zapisane lokacje pokoniuchow moga byc nieaktualne (poko_reset usuwa liste).',
-      );
-    }
-
-    knownWorldRebirth = currentWorldRebirth;
-    try {
-      storage.set(POK_WORLD_REBIRTH_STORAGE_KEY, currentWorldRebirth);
-    } catch {
-      // Keep the current timestamp in memory if localStorage is unavailable.
-    }
-  };
-
-  checkWorldRebirth();
-
   const preview: FindingHandler = (finding) => mapPreview.preview(finding.roomId);
 
   const leadAndWalk: FindingHandler = (finding) => {
@@ -574,6 +553,34 @@ export function setupPok(api: PluginApi, triggerTag = POK_TAG): () => void {
     if (localUpdateTimer !== null) clearTimeout(localUpdateTimer);
     localUpdateTimer = null;
   };
+
+  const checkWorldRebirth = () => {
+    const timestamp = readWorldRebirth();
+    if (timestamp === null || (knownWorldRebirth !== null && timestamp < knownWorldRebirth)) return;
+    const worldRebirth = getWorldRebirthId(timestamp);
+    if (worldRebirth === null) return;
+
+    const reborn = knownWorldRebirth !== null && timestamp > knownWorldRebirth;
+    const current = state.findings.filter((finding) => (
+      finding.worldRebirth === undefined ? !reborn : finding.worldRebirth >= worldRebirth
+    ));
+    const removed = state.findings.length - current.length;
+    try {
+      if (removed > 0) storage.set(POK_STORAGE_KEY, current);
+      if (timestamp !== knownWorldRebirth) storage.set(POK_WORLD_REBIRTH_STORAGE_KEY, timestamp);
+      knownWorldRebirth = timestamp;
+    } catch {
+      api.output.print('[poko] Nie udało się zapisać zmiany apokalipsy.');
+    }
+
+    if (removed > 0) {
+      clearPendingLocalUpdate();
+      state.findings = current;
+      view?.refresh();
+      api.output.print(`[poko] Usunięto wpisy ze starszej apokalipsy: ${removed}.`);
+    }
+  };
+  checkWorldRebirth();
 
   const applyPendingLocalUpdate = (description: string): boolean => {
     const pending = pendingLocalUpdate;
@@ -803,6 +810,11 @@ export function setupPok(api: PluginApi, triggerTag = POK_TAG): () => void {
 
   api.aliases.register(/^poko_pobierz$/i, () => {
     void sharing.openImport();
+    return true;
+  });
+
+  api.aliases.register(/^poko_status$/i, () => {
+    void sharing.checkStatus();
     return true;
   });
 

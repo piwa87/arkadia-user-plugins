@@ -2,12 +2,15 @@ import type { PluginApi } from '@arkadia/plugin-types';
 import { storage } from '../../../lib/storage';
 import {
   POK_CLOUD_PATH,
+  POK_CLIENT_HEADER,
   POK_IMPORT_KEY_HEADER,
   POK_MAX_SHARED_FINDINGS,
+  POK_STATUS_PATH,
   isSharedPokFinding,
   pokCreatureId,
   type SharedPokFinding,
   type SharedPokList,
+  type SharedPokStatus,
 } from '../../../shared/pokoniuchy-api';
 import { createWallClient } from '../../rkg-plugin/wall-client';
 import type { PokFinding, PokState } from './index';
@@ -28,8 +31,9 @@ function findingKey(finding: SharedPokFinding): string | null {
 
 export function createPokSharing(options: SharingOptions) {
   const { api, state, storageKey, getWorldRebirth, getAreaName, refresh } = options;
-  const client = createWallClient();
+  const client = createWallClient('pokoniuchy:installationId');
   let sharing = false;
+  let checking = false;
   let importing = false;
   let opening = false;
   let stopped = false;
@@ -64,15 +68,52 @@ export function createPokSharing(options: SharingOptions) {
     try {
       const result = await client.request<{ accepted: boolean }>(POK_CLOUD_PATH, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [POK_CLIENT_HEADER]: client.voterId() },
         body: JSON.stringify(payload),
       });
       if (stopped) return;
       api.output.print(result.ok && result.dane?.accepted === true
         ? '[poko] Dzięki, że podzieliłeś się znaleziskami!'
         : '[poko] Nie udało się udostępnić znalezisk. Spróbuj ponownie.');
+    } catch {
+      api.output.print('[poko] Nie udało się udostępnić znalezisk. Spróbuj ponownie.');
     } finally {
       sharing = false;
+    }
+  }
+
+  async function checkStatus(): Promise<void> {
+    if (stopped || checking) return;
+    const worldRebirth = getCurrentWorld();
+    if (worldRebirth === null) return;
+    checking = true;
+    const failed = '[poko] Nie udało się sprawdzić udostępnionych znalezisk. Spróbuj ponownie.';
+    try {
+      const result = await client.request<SharedPokStatus>(`${POK_STATUS_PATH}?worldRebirth=${worldRebirth}`, {
+        headers: { [POK_CLIENT_HEADER]: client.voterId() },
+      });
+      if (stopped) return;
+      if (!result.ok || result.dane?.worldRebirth !== worldRebirth
+        || typeof result.dane.hasOtherUploads !== 'boolean'
+        || typeof result.dane.hasUnattributedUploads !== 'boolean') {
+        api.output.print(failed);
+        return;
+      }
+      if (getWorldRebirth() !== worldRebirth) {
+        api.output.print('[poko] Apokalipsa zmieniła się podczas sprawdzania. Spróbuj ponownie.');
+        return;
+      }
+      if (result.dane.hasOtherUploads) {
+        api.output.print('[poko] Inni użytkownicy udostępnili znaleziska z bieżącej apokalipsy.');
+      } else if (result.dane.hasUnattributedUploads) {
+        api.output.print('[poko] Są udostępnione znaleziska z bieżącej apokalipsy, ale ich autorstwo jest nieznane.');
+      } else {
+        api.output.print('[poko] Brak znalezisk od innych użytkowników z bieżącej apokalipsy.');
+      }
+    } catch {
+      api.output.print(failed);
+    } finally {
+      checking = false;
     }
   }
 
@@ -201,6 +242,7 @@ export function createPokSharing(options: SharingOptions) {
 
   return {
     share,
+    checkStatus,
     openImport,
     stop: () => {
       stopped = true;

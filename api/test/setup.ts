@@ -13,6 +13,7 @@ beforeEach(async () => {
   await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
   await testEnv.DB.batch([
     testEnv.DB.prepare('DELETE FROM pokoniuchy'),
+    testEnv.DB.prepare('DELETE FROM pokoniuchy_uploads'),
     testEnv.DB.prepare('DELETE FROM historia_moderacji'),
     testEnv.DB.prepare('DELETE FROM glosy'),
     testEnv.DB.prepare('DELETE FROM raporty'),

@@ -1,5 +1,7 @@
 export const POK_CLOUD_PATH = '/api/pokoniuchy';
+export const POK_STATUS_PATH = `${POK_CLOUD_PATH}/status`;
 export const POK_IMPORT_KEY_HEADER = 'X-Poko-Key';
+export const POK_CLIENT_HEADER = 'X-Poko-Client';
 export const POK_MAX_SHARED_FINDINGS = 2_000;
 
 export const POK_SHORTS = [
@@ -26,6 +28,12 @@ export interface SharedPokFinding {
 export interface SharedPokList {
   worldRebirth: number;
   findings: SharedPokFinding[];
+}
+
+export interface SharedPokStatus {
+  worldRebirth: number;
+  hasOtherUploads: boolean;
+  hasUnattributedUploads: boolean;
 }
 
 export function isWorldRebirthId(value: unknown): value is number {

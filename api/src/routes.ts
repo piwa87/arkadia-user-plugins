@@ -1,10 +1,10 @@
 import type { Env } from './env';
-import { POK_CLOUD_PATH } from '../../src/shared/pokoniuchy-api';
+import { POK_CLOUD_PATH, POK_STATUS_PATH } from '../../src/shared/pokoniuchy-api';
 import type { CorsHeaders } from './http';
 import { getHealth } from './health-handlers';
 import { errorResponse } from './http';
 import { getModeration, postModeration, postReport } from './moderation-handlers';
-import { getPokFindings, postPokFindings } from './pokoniuchy-handlers';
+import { getPokFindings, getPokStatus, postPokFindings } from './pokoniuchy-handlers';
 import { getRanking, postLimitStatus, postSubmission, postVote } from './ranking-handlers';
 
 const CLUB_ACTION = /^\/api\/nazwy\/([A-Za-z0-9-]{8,64})\/(glos|raport)$/;
@@ -22,6 +22,9 @@ export async function routeApi(
   if (url.pathname === POK_CLOUD_PATH) {
     if (req.method === 'POST') return postPokFindings(req, env, cors);
     if (req.method === 'GET') return getPokFindings(req, url, env, cors);
+  }
+  if (url.pathname === POK_STATUS_PATH && req.method === 'GET') {
+    return getPokStatus(req, url, env, cors);
   }
   if (url.pathname === '/api/nazwy') {
     if (req.method === 'GET') return getRanking(url, env, cors);

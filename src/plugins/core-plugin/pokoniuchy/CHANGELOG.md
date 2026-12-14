@@ -5,6 +5,11 @@ w katalogu zawartosc sekcji odpowiadajacej wersji taga.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
+- Dodano `poko_status` do sprawdzania, czy inni gracze udostępnili znaleziska z bieżącej apokalipsy.
+- Po odrodzeniu świata lokalna lista usuwa stare wpisy. Wygasłe dane współdzielone są usuwane przy kolejnym udostępnieniu.
+
 ## [1.2.0] - 2026-12-11
 
 - Dodano przycisk jednorazowego udostępniania znalezisk z bieżącej apokalipsy w `poko_help`.
