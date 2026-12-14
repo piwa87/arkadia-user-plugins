@@ -1,4 +1,5 @@
 import type { PluginApi } from '@arkadia/plugin-types';
+import { getCompactOutputColumns } from '../../../lib/compactOutput';
 import { col0, col5 } from '../../../lib/colors/my-colors';
 
 export interface ZmeczenieState {
@@ -80,7 +81,7 @@ export function setupZmeczenieTriggers(api: PluginApi, state: ZmeczenieState): v
       const pad = ' '.repeat(Math.max(0, 20 - fullText.length));
 
       const buf = new api.AnsiAwareBuffer();
-      buf.append('          [', colGray);
+      buf.append(getCompactOutputColumns() === null ? '          [' : '   [', colGray);
       buf.append(pad + fullText, color);
       buf.append(']', colGray);
       return buf;
