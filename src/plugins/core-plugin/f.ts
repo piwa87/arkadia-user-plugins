@@ -7,6 +7,8 @@ import type { PluginApi } from '@arkadia/plugin-types';
 const LOCATION_BINDS: ReadonlyMap<number, string> = new Map([
   [20892, 'napwsz'],
 ]);
+const BAKERY_BIND = 'piek!';
+const BAKERY_SHORT_DESCRIPTION = /^(?:Piekarnia|W piekarni)(?:\s+[^.\r\n]+)?\.$/i;
 
 export function setBind(api: PluginApi, command: string, options?: { once?: boolean; label?: string }): void {
   const once = options?.once ?? false;
@@ -53,25 +55,41 @@ export function setupBindAliases(api: PluginApi): () => void {
 
   // Location-specific binds are deliberately cleared on leaving the room, so
   // their action cannot accidentally be used somewhere else while travelling.
-  let locationBindActive = false;
+  let locationBind: string | undefined;
+  const clearLocationBind = () => {
+    if (locationBind && api.bind.get() === locationBind) api.bind.clear();
+    locationBind = undefined;
+  };
   const syncLocationBind = () => {
     const room = api.map.getRoom();
     const command = room && LOCATION_BINDS.get(room.id);
 
     if (command) {
       api.bind.set(command);
-      locationBindActive = true;
-    } else if (locationBindActive) {
-      api.bind.clear();
-      locationBindActive = false;
+      locationBind = command;
+    } else if (locationBind !== BAKERY_BIND) {
+      clearLocationBind();
+    }
+  };
+  const onRoomShort = (description: { text: string }) => {
+    if (BAKERY_SHORT_DESCRIPTION.test(description.text.trim())) {
+      if (api.bind.get() === BAKERY_BIND) return;
+      api.bind.set(BAKERY_BIND);
+      locationBind = BAKERY_BIND;
+    } else if (locationBind === BAKERY_BIND) {
+      clearLocationBind();
     }
   };
 
   api.events.on('mapMove', syncLocationBind);
+  api.events.on('gmcp_msg.room.short', onRoomShort);
+  api.events.on('client.disconnect', clearLocationBind);
   syncLocationBind();
 
   return () => {
     api.events.off('mapMove', syncLocationBind);
-    if (locationBindActive) api.bind.clear();
+    api.events.off('gmcp_msg.room.short', onRoomShort);
+    api.events.off('client.disconnect', clearLocationBind);
+    clearLocationBind();
   };
 }

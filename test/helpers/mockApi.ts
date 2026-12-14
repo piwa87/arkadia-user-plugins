@@ -147,6 +147,7 @@ export function createMockApi(options?: { room?: any }) {
   const footerComponents: MockFooterComponent[] = [];
   const eventListeners = new Map<string, ((...args: unknown[]) => void)[]>();
   const room = options?.room;
+  let functionalBind: string | null = null;
 
   const filterInPlace = <T extends { tag?: string }>(list: T[], keep: (item: T) => boolean) => {
     const kept = list.filter(keep);
@@ -218,8 +219,9 @@ export function createMockApi(options?: { room?: any }) {
       getPlayerNum: vi.fn((): number | undefined => undefined),
     },
     bind: {
-      set: vi.fn(),
-      clear: vi.fn(),
+      set: vi.fn((command: string | null) => { functionalBind = command; }),
+      clear: vi.fn(() => { functionalBind = null; }),
+      get: vi.fn(() => functionalBind),
       getLabel: vi.fn(() => 'CTRL+]'),
     },
     command: {

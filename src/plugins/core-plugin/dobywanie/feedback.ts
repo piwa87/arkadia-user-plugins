@@ -17,14 +17,28 @@ export function setupDobywanieFeedback(api: PluginApi): void {
     api,
     'zgrzytajac',
     /^Zgrzytajac demon?stracyjnie klinga wysuwasz powoli .+ zza plecow\.$/,
-    (line) => prependLabel(line, '   dobywasz   '),
+    (line) => prependLabel(line, '   dob   '),
     TAG,
   );
   registerTokenGate(
     api,
     'dzierzysz',
     /^Juz dzierzysz .+\.$/,
-    (line) => prependLabel(line, '   bron ok   '),
+    (line) => prependLabel(line, '   ok   '),
+    TAG,
+  );
+  registerTokenGate(
+    api,
+    'przewieszasz',
+    /^Wprawnym ruchem przewieszasz .+ przez plecy\.$/,
+    (line) => prependLabel(line, '   opu   '),
+    TAG,
+  );
+  registerTokenGate(
+    api,
+    'otulasz',
+    /^Naciagasz na glowe kaptur i otulasz sie szczelnie .+\.$/,
+    (line) => prependLabel(line, '   otu   '),
     TAG,
   );
 }
