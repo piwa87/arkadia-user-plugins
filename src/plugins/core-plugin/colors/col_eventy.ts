@@ -320,10 +320,11 @@ export function setupColEventy(api: PluginApi): void {
   );
   registerTokenGate(
     api,
-    ['blotnistej', 'znacznie', 'otulony'],
+    ['blotnistej', 'znacznie', 'zmeczony', 'otulony'],
     [
       /^Wydobywasz swoje cialo z blotnistej mazi\.$/,
       /^Czujesz sie znacznie lepiej\.$/,
+      /^Czujesz sie mniej zmeczony\.$/,
       /^Juz jestes otulony plaszczem\.$/,
     ],
     (line) => prependLabelWithColoredGap(line, '   good   ', c34),

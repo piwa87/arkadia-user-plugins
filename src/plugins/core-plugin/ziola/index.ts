@@ -13,7 +13,7 @@ export function setupZiolaAliases(api: PluginApi): () => void {
   const positive = getAnsiFormatState(110, api);
   const negative = getAnsiFormatState(106, api);
   const effects = [
-    ['Czujesz', /^Czujesz sie (lepiej|mniej zmeczony|mniej spragniony|bardziej syty)\./, ' + ', positive],
+    ['Czujesz', /^Czujesz sie (lepiej|mniej spragniony|bardziej syty)\./, ' + ', positive],
     ['wytrzymaly', /^Czujesz sie bardziej wytrzymaly\./, ' +wyt ', positive],
     ['spragniony', /^Czujesz sie bardziej spragniony\./, ' - prag ', negative],
   ] as const;

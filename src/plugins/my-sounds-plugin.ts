@@ -24,6 +24,7 @@ const SOUND_ALIASES: Record<string, { name: string; debounce: number; volume: nu
 };
 
 function printSoundsList(api: PluginApi) {
+  api.output.print(`[Sounds] ${soundManager.status}`);
   const buf = new api.AnsiAwareBuffer('Available Sound Aliases:');
   api.output.print(buf);
 
@@ -64,7 +65,7 @@ export async function init(api: PluginApi): Promise<PluginInfo> {
 
   // Register s+ and s- aliases to toggle sounds
   api.aliases.register(/^s\+$/, () => {
-    soundManager.setSoundEnabled(true);
+    soundManager.enableFromCommand();
     storage.set(SOUND_ENABLED_KEY, true);
     updateFooter(true);
     api.output.print('Sounds enabled');
@@ -99,11 +100,11 @@ export async function init(api: PluginApi): Promise<PluginInfo> {
 
   const info: PluginInfo = {
     name: 'Sounds',
-    version: '1.0.0',
+    version: '1.0.1',
     author: 'vonhookin',
     description: '?sounds = pomoc',
   };
-  api.output.print(`[${info.name} v${info.version}] loaded`);
+  api.output.print(`[${info.name} v${info.version}] loaded, ${soundManager.status}`);
   return info;
 }
 
