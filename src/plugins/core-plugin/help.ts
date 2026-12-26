@@ -173,9 +173,9 @@ export function setupHelpAliases(api: PluginApi): void {
       { cmd: 'fw / fwd <args>', desc: 'forward mail (F/f)' },
 
       { section: 'TRAVEL / ARRIVAL' },
-      { cmd: 'op+', desc: 'auto-board when transport arrives' },
+      { cmd: 'op+ / opp', desc: 'auto-board when transport arrives' },
       { cmd: 'op++', desc: 'auto-board, then auto-disembark on arrival' },
-      { cmd: 'ned+', desc: 'auto-disembark after reaching shore' },
+      { cmd: 'ned+ / nedd', desc: 'auto-disembark after reaching shore' },
       { cmd: 'na_statek', desc: 'arm boarding alert (visual block on board)' },
       { cmd: 'test-arrival', desc: 'simulate ship arrival line' },
       { cmd: 'ned', desc: 'disembark from raft or ship' },

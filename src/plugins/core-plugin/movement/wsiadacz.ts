@@ -65,7 +65,7 @@ export function setupWsiadaczAliases(api: PluginApi): void {
   }
 
   // #region ned+
-  api.aliases.register(/^ned\+$/, () => {
+  api.aliases.register(/^(?:ned\+|nedd)$/i, () => {
     api.triggers.removeByTag(tagStatekNed);
 
     api.triggers.registerOneTime(/(doplywa|przybija) do brzegu/, (line) => {
@@ -78,7 +78,7 @@ export function setupWsiadaczAliases(api: PluginApi): void {
   });
 
   // #region op+
-  api.aliases.register(/^op\+$/, () => {
+  api.aliases.register(/^(?:op\+|opp)$/i, () => {
     api.triggers.removeByTag(tagStatek);
     api.triggers.removeByTag(tagWoz);
 
